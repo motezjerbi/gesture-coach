@@ -24,3 +24,11 @@ for k in keys:
         print("  Tres proche de l'expert, rien a corriger.")
     else:
         for t in r["conseils"]: print("  -", t)
+
+from src.viz import compare_figure
+(ROOT / "outputs").mkdir(exist_ok=True)
+for k in keys:
+    r = analyse(data[k], E, good, bad)
+    out = ROOT / f"outputs/compare_{k}.png"
+    compare_figure(data[k], E, f"{k} vs expert", out, r["score"])
+    print("image :", out.relative_to(ROOT))

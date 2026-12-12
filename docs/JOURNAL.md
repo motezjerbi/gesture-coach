@@ -15,3 +15,9 @@
 - Score calibré sur les distances à l'expert : 10e percentile = 100/100 (0,061), 90e percentile = 0/100 (0,125).
 - Exemples : 4718_1124952146 = 0/100 (doigts trop tendus en début de geste) ; 30680_1329657369 = 100/100.
 - Utilisation : python scripts/coach.py [id_sequence ...]
+
+## Étape 9 : visualisation
+- coach.py génère outputs/compare_<id>.png : mains superposées au début, au milieu et à la fin, plus une courbe d'erreur par doigt.
+- 4718_1124952146 (0/100) : erreur forte tout le long sauf sur le pouce.
+- 30680_1329657369 (100/100) : erreur faible, sauf un pic au début.
+- Limite observée : les mains sont parfois tournées l'une par rapport à l'autre, car l'orientation n'est pas normalisée. Prochaine étape : alignement de rotation.
