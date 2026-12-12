@@ -11,11 +11,13 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - scripts/inspect_one.py : dessine une main
 - scripts/build_processed.py : parquet → data/processed/bye.npz
 - scripts/find_expert.py : matrice DTW et choix de l'expert
+- src/feedback.py : score /100 et conseils par doigt et par phase
+- scripts/coach.py : calibre le score et coache une ou plusieurs personnes
 
 ## Avancement
 - [x] 1-4 Environnement, Kaggle, données, inspection
 - [x] 5 Prétraitement
 - [x] 6-7 DTW + choix de l'expert
-- [ ] 8 Score et feedback par doigt
+- [x] 8 Score et feedback par doigt
 - [ ] 9 Visualisation
 - [ ] 10 Démo webcam
