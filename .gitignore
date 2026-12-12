@@ -4,3 +4,4 @@ data/
 outputs/
 *.zip
 kaggle.json
+models/

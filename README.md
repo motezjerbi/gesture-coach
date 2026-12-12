@@ -21,4 +21,4 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - [x] 6-7 DTW + choix de l'expert
 - [x] 8 Score et feedback par doigt
 - [x] 9 Visualisation
-- [ ] 10 Démo webcam
+- [x] 10 Démo vidéo perso

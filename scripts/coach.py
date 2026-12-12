@@ -12,7 +12,7 @@ E = data[expert_key]
 # calibration sur les distances reelles a l'expert
 others = [k for k in data.keys() if k != expert_key]
 dist = {k: dtw(data[k], E)[0] for k in others}
-good, bad = np.percentile(list(dist.values()), [10, 90])
+good, bad = np.percentile(list(dist.values()), [10, 100])
 print(f"Calibration : 100/100 si distance <= {good:.3f}, 0/100 si >= {bad:.3f}")
 
 keys = sys.argv[1:] or [max(dist, key=dist.get), min(dist, key=dist.get)]

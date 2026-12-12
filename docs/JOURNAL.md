@@ -26,3 +26,10 @@
 - À chaque instant, la main de l'élève est tournée pour que l'axe poignet → base du majeur coïncide avec celui de l'expert (rotate_to dans feedback.py).
 - L'erreur par doigt ne mesure plus que la forme des doigts ; l'écart d'orientation est mesuré à part (conseil si > 20°).
 - Résultat : la paume se superpose au milieu du geste. Les écarts restants viennent du pliage des doigts (l'expert plie les doigts pour « bye », l'élève 4718 garde la main tendue).
+
+## Étape 10 : coach sur sa propre vidéo
+- scripts/video_to_landmarks.py : vidéo → MediaPipe Hand Landmarker → parquet au format Kaggle.
+- scripts/coach_me.py : score, conseils et image outputs/me_<nom>.png.
+- WSL : il a fallu installer libgles2 (sudo apt install libgles2).
+- Premier test (bye.mp4) : 107 frames sur 109 détectées, distance 0,124 ; écarts surtout au début (main qui entre dans le champ) et main tournée de 23° au milieu.
+- Échelle du score élargie : 0/100 = pire signeur Kaggle (au lieu du 90e percentile).
