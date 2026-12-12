@@ -41,3 +41,8 @@
 - DTW réécrit en version vectorisée (mêmes résultats, testé).
 - Résultats sur 30 gestes synthétiques : DTW ne voit pas les hésitations (le score s'améliore !) ni les gestes inachevés, et une caméra penchée de 30° fait perdre ~97 points. Plusieurs références (5 voisins) détectent mieux les doigts mal pliés que l'expert unique. Détails : docs/BENCHMARK.md.
 - À faire : lancer le banc sur les vraies données bye (python scripts/run_benchmark.py).
+
+## R&D phase 1 : résultats sur les vraies données bye
+- Banc lancé par Lolo sur 40 gestes bye. Seule la rotation de la main est bien détectée. Doigt plié de 60° : effet ≈ 0,1 σ (invisible). Geste trop petit, hésitation, inachevé : le score ne baisse pas, parfois il monte. Caméra penchée de 30° : jusqu'à −44 points.
+- Conclusion : le score DTW actuel mesure surtout l'orientation de la main. Plan du scoreur v2 : angles d'articulation, normalisation par la variabilité des références, mesures de rythme, complétude et amplitude (détails dans docs/BENCHMARK.md).
+- Note : installer pytest dans le venv (pip install -r requirements.txt).

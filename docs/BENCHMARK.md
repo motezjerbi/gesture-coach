@@ -67,3 +67,32 @@ Ce que ça nous apprend sur la méthode actuelle :
    c'est le premier signe que l'idée du « manifold expert » est la bonne.
 
 Ces conclusions doivent être confirmées sur les **vraies données** (`bye`, puis d'autres signes).
+
+## Résultats sur les vraies données : signe `bye` (40 gestes, 5 de test, 35 de référence)
+
+| dégradation | expert unique | 5 voisins |
+|---|---|---|
+| flexion index (60°) | ÉCHEC (spearman −0,18, effet 0,00 σ) | faible (0,87 ; 0,10 σ) |
+| flexion majeur (60°) | ÉCHEC (0,25 ; 0,04 σ) | faible (0,95 ; 0,10 σ) |
+| flexion pouce (60°) | faible (1,00 ; 0,35 σ) | faible (1,00 ; 0,37 σ) |
+| rotation de la main | OK (3,15 σ, −82 points) | OK (2,42 σ, −60 points) |
+| tremblement | faible (0,08 σ) | faible (0,11 σ) |
+| geste trop petit | ÉCHEC | ÉCHEC (le score **monte** : spearman −1) |
+| hésitation | ÉCHEC | ÉCHEC (le score monte) |
+| geste inachevé | ÉCHEC | ÉCHEC |
+| caméra penchée 30° | ÉCHEC (−19 points) | ÉCHEC (−44 points) |
+| vitesse, échelle, images perdues, bruit | OK | OK |
+
+**Lecture.** Sur de vraies personnes, les écarts naturels entre signeurs sont grands, et la distance
+actuelle est dominée par **l'orientation de la main**. Résultat : un doigt plié de 60° ne pèse presque
+rien (0,1 σ), alors qu'une caméra penchée fait chuter le score. Le score actuel mesure surtout
+« la main est-elle tournée comme l'expert », pas « le geste est-il bien fait ».
+
+**Trois causes identifiées, donc trois corrections pour le scoreur v2 :**
+1. *Distance diluée* : un doigt = 3 points sur 21, moyennés avec tout le reste. → Décrire la main par ses
+   **angles d'articulation** (insensibles à la rotation et à la caméra, très sensibles à la flexion).
+2. *Pas de notion de variabilité normale* : toutes les articulations comptent pareil, alors que certaines
+   varient beaucoup entre signeurs et d'autres très peu. → Normaliser chaque articulation et chaque instant
+   par la variabilité des références (premier vrai « manifold expert »).
+3. *Le temps est effacé* par la DTW. → Mesurer à part le **rythme** (pentes du chemin DTW), la
+   **complétude** (le geste couvre-t-il tout le prototype ?) et l'**amplitude** du mouvement.
