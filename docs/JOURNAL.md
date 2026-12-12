@@ -33,3 +33,11 @@
 - WSL : il a fallu installer libgles2 (sudo apt install libgles2).
 - Premier test (bye.mp4) : 107 frames sur 109 détectées, distance 0,124 ; écarts surtout au début (main qui entre dans le champ) et main tournée de 23° au milieu.
 - Échelle du score élargie : 0/100 = pire signeur Kaggle (au lieu du 90e percentile).
+
+## R&D phase 1 : banc de dégradations contrôlées
+- Nouveau cap : un modèle robuste, fiable et original plutôt qu'un livrable rapide. Feuille de route : docs/ROADMAP.md.
+- Principe : construire le juge avant les modèles. On abîme de bons gestes d'une quantité connue (13 dégradations : 8 fautes, 5 nuisances) et on vérifie que le score suit.
+- Tous les scoreurs partagent la même interface (fit, badness, score), pour comparer l'actuel DTW aux futurs modèles appris.
+- DTW réécrit en version vectorisée (mêmes résultats, testé).
+- Résultats sur 30 gestes synthétiques : DTW ne voit pas les hésitations (le score s'améliore !) ni les gestes inachevés, et une caméra penchée de 30° fait perdre ~97 points. Plusieurs références (5 voisins) détectent mieux les doigts mal pliés que l'expert unique. Détails : docs/BENCHMARK.md.
+- À faire : lancer le banc sur les vraies données bye (python scripts/run_benchmark.py).

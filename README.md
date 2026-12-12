@@ -14,6 +14,14 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - src/feedback.py : score /100 et conseils par doigt et par phase
 - scripts/coach.py : calibre le score et coache une ou plusieurs personnes
 - src/viz.py : image expert (bleu) vs élève (rouge) à 3 instants + courbe d erreur par doigt
+- src/degradations.py : fautes et nuisances contrôlées (doigt plié de X°, tremblement, caméra penchée…)
+- src/scorers.py : interface commune des scoreurs (expert unique DTW, k voisins DTW, futurs modèles)
+- src/benchmark.py + scripts/run_benchmark.py : banc de dégradations contrôlées (voir docs/BENCHMARK.md)
+- src/synthetic.py : mains synthétiques pour tester sans données
+- tests/ : tests automatiques (`python -m pytest -q`)
+
+## Vers un modèle robuste
+Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Avancement
 - [x] 1-4 Environnement, Kaggle, données, inspection
@@ -22,3 +30,5 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - [x] 8 Score et feedback par doigt
 - [x] 9 Visualisation
 - [x] 10 Démo vidéo perso
+- [x] R&D phase 1 : banc de dégradations contrôlées (code + tests, résultats synthétiques)
+- [ ] R&D phase 1 : résultats sur les vraies données bye

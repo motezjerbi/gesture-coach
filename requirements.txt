@@ -1,0 +1,6 @@
+numpy
+pandas
+pyarrow
+matplotlib
+pytest
+# pour la video perso : mediapipe, opencv-python

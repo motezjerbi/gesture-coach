@@ -1,0 +1,28 @@
+# Feuille de route R&D : un coach de gestes robuste, fiable et original
+
+Objectif : passer de « comparer à UN expert » à un modèle qui **sait ce qu'est un geste maîtrisé**,
+mesure la qualité de façon **prouvée**, explique **quoi corriger**, et dit **« je ne sais pas »**
+quand la vidéo est mauvaise. Terrain d'essai : la langue des signes (ASL). L'architecture reste
+générique (kiné, gestes métiers…) : tout passe par des séquences de points `(T, 21, 3)`.
+
+## Principe de travail
+On construit **d'abord le juge, ensuite les modèles**. Chaque nouveau modèle est comparé aux
+précédents sur le même banc d'essai. Un modèle n'est « meilleur » que s'il gagne sur le banc.
+
+## Phases
+
+| Phase | Contenu | Où ça tourne | État |
+|---|---|---|---|
+| 1 | **Banc de dégradations contrôlées** + interface commune des scoreurs + bases DTW | CPU | ✅ code, ⏳ résultats sur vraies données |
+| 2 | Données à grande échelle : tous les signes du dataset Kaggle, prétraitement robuste (lissage, trous, qualité de détection) | CPU, machine de Lolo | à faire |
+| 3 | **Encodeur de gestes** : Transformer spatio-temporel sur le graphe de la main, pré-entraîné en auto-supervisé (masquage de points / d'instants) | GPU (Colab/Kaggle ou local) | à faire |
+| 4 | **« Manifold expert »** par signe : zone normale des signeurs, score = position dans cette zone | CPU | à faire |
+| 5 | **Feedback explicable** : soft-DTW vers un prototype appris + attribution par articulation et par instant | CPU/GPU | à faire |
+| 6 | **Fiabilité** : ensemble de modèles + prédiction conforme → le coach peut s'abstenir | CPU | à faire |
+
+## Le banc d'essai (phase 1), en une phrase
+On abîme volontairement de bons gestes d'une quantité connue (doigt plié de 30°, main tournée,
+tremblement, geste trop petit, hésitation, geste inachevé…) et on vérifie que le score baisse
+**dans l'ordre et proportionnellement**, tout en restant **stable** face à ce qui n'est pas une faute
+(vitesse globale, taille de la main, caméra penchée, images perdues, bruit du capteur).
+Détails : [BENCHMARK.md](BENCHMARK.md).
