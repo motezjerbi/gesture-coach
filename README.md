@@ -18,6 +18,9 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - src/scorers.py : interface commune des scoreurs (expert unique DTW, k voisins DTW, futurs modèles)
 - src/benchmark.py + scripts/run_benchmark.py : banc de dégradations contrôlées (voir docs/BENCHMARK.md)
 - src/synthetic.py : mains synthétiques pour tester sans données
+- src/features.py : la main décrite par 21 angles (flexions, écartements, inclinaisons)
+- src/manifold.py : scoreur v2 « zone normale » (prototype + bande normale, 4 composantes, conseils)
+- scripts/coach_v2.py : note et conseils v2 pour une séquence du dataset ou votre vidéo
 - tests/ : tests automatiques (`python -m pytest -q`)
 
 ## Vers un modèle robuste
@@ -31,4 +34,6 @@ Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Banc d'essai : [docs/
 - [x] 9 Visualisation
 - [x] 10 Démo vidéo perso
 - [x] R&D phase 1 : banc de dégradations contrôlées (code + tests, résultats synthétiques)
-- [ ] R&D phase 1 : résultats sur les vraies données bye
+- [x] R&D phase 1 : résultats sur les vraies données bye (la DTW mesure surtout l'orientation)
+- [x] R&D phase 1b : scoreur v2 « zone normale » (code + tests, résultats synthétiques)
+- [ ] R&D phase 1b : banc v2 sur les vraies données bye

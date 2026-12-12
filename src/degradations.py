@@ -45,29 +45,42 @@ def rotation_matrix(axis, degrees):
 
 # ---------- FAUTES (le score doit baisser) ----------
 
-def finger_flexion(seq, degrees, rng=None, finger="index"):
+def signed_bends(seq, finger):
+    """Angles signes (T, 3) aux 3 articulations d'un doigt, autour de l'axe lateral
+    (normale de la paume x os qui arrive). Le signe distingue plier d'un cote ou de l'autre."""
+    seq = np.asarray(seq, dtype=np.float64)
+    normal = _unit(np.cross(seq[:, 5] - seq[:, 0], seq[:, 17] - seq[:, 0]))
+    chain = [0] + FINGER_CHAINS[finger]
+    bones = [seq[:, chain[k + 1]] - seq[:, chain[k]] for k in range(4)]
+    out = []
+    for k in range(3):
+        lateral = _unit(np.cross(normal, bones[k]))
+        sin = np.sum(np.cross(bones[k], bones[k + 1]) * lateral, -1)
+        out.append(np.arctan2(sin, np.sum(bones[k] * bones[k + 1], -1)))
+    return np.stack(out, 1)
+
+
+def finger_flexion(seq, degrees, rng=None, finger="index", sign=None):
     """Plie un doigt de `degrees` en plus (reparti sur ses 3 articulations).
 
-    Les longueurs des os sont conservees. Le sens 'plier' est celui qui
-    rapproche le bout du doigt du poignet.
+    La rotation se fait autour de l'axe lateral de chaque articulation : seule la
+    flexion change, les longueurs des os sont conservees. 'Plier plus' = dans le sens
+    ou le doigt est deja plie (signe force par `sign` = +1 / -1 si besoin).
     """
     if degrees == 0:
         return seq.copy()
     out = seq.astype(np.float64).copy()
     chain = FINGER_CHAINS[finger]
+    if sign is None:
+        sign = 1.0 if signed_bends(out, finger).sum() >= 0 else -1.0
     palm_n = _unit(np.cross(out[:, 5] - out[:, 0], out[:, 17] - out[:, 0]))
-    step = np.radians(degrees) / 3
+    step = sign * np.radians(degrees) / 3
     for k in range(3):
         pivot = out[:, chain[k]]
-        bone = _unit(out[:, chain[k + 1]] - pivot)
-        axis = _unit(np.cross(palm_n, bone))
-        # choisit le sens qui rapproche le bout du poignet (frame par frame)
-        tip = out[:, chain[-1]] - pivot
-        trial = _rodrigues(tip, axis, np.full((len(out), 1), 0.05))
-        closer = np.linalg.norm(trial + pivot, axis=1) < np.linalg.norm(tip + pivot, axis=1)
-        sign = np.where(closer, 1.0, -1.0)[:, None]
+        parent = out[:, 0] if k == 0 else out[:, chain[k - 1]]
+        axis = _unit(np.cross(palm_n, pivot - parent))   # axe lateral de l'articulation
         for j in chain[k + 1:]:
-            out[:, j] = pivot + _rodrigues(out[:, j] - pivot, axis, sign * step)
+            out[:, j] = pivot + _rodrigues(out[:, j] - pivot, axis, np.full((len(out), 1), step))
     return out.astype(seq.dtype)
 
 

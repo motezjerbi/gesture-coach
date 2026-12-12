@@ -21,8 +21,13 @@ def _accumulate(cost):
 
 def dtw(a, b):
     """Retourne (distance moyenne le long du chemin, chemin [(i, j), ...])."""
-    D = _accumulate(_cost(a, b))
-    n, m = len(a), len(b)
+    return align(_cost(a, b))
+
+
+def align(cost):
+    """DTW sur une matrice de cout quelconque (n, m) -> (cout moyen le long du chemin, chemin)."""
+    D = _accumulate(cost)
+    n, m = cost.shape
     i, j, path = n, m, []
     while i > 0 and j > 0:
         path.append((i - 1, j - 1))
@@ -30,3 +35,16 @@ def dtw(a, b):
         i, j = (i-1, j-1) if k == 0 else (i-1, j) if k == 1 else (i, j-1)
     path.reverse()
     return D[n, m] / len(path), path
+
+
+def open_end_coverage(cost, tol=0.05):
+    """DTW a fin libre : quelle part de la sequence 2 (le prototype) la sequence 1
+    couvre-t-elle vraiment ? Le cout de chaque fin possible j est normalise par (n + j)
+    pour ne pas favoriser les fins precoces. Parmi les fins presque aussi bonnes que la
+    meilleure (a `tol` pres), on garde la plus tardive : en cas de doute, on considere
+    le geste complet. Retourne une fraction entre 0 et 1."""
+    D = _accumulate(cost)
+    n, m = cost.shape
+    norm = D[n, 1:] / (n + np.arange(1, m + 1))
+    ok = np.nonzero(norm <= norm.min() * (1 + tol))[0]
+    return (int(ok.max()) + 1) / m

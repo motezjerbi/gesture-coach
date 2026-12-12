@@ -96,3 +96,67 @@ rien (0,1 σ), alors qu'une caméra penchée fait chuter le score. Le score actu
    par la variabilité des références (premier vrai « manifold expert »).
 3. *Le temps est effacé* par la DTW. → Mesurer à part le **rythme** (pentes du chemin DTW), la
    **complétude** (le geste couvre-t-il tout le prototype ?) et l'**amplitude** du mouvement.
+
+## Scoreur v2 : « zone normale » (`src/features.py`, `src/manifold.py`)
+
+Il applique les trois corrections ci-dessus :
+1. **Angles** (21 par image) : 15 flexions signées (autour de l'axe latéral de chaque articulation, donc
+   sans mélange avec l'écartement), 4 écartements mesurés dans le plan de la paume, 2 inclinaisons
+   vers la caméra. Ils sont insensibles à la taille de la main et à une caméra penchée (testé).
+2. **Bande normale** : un prototype construit par moyenne alignée de toutes les références (DBA),
+   puis, à chaque instant et pour chaque angle, la moyenne et l'écart-type des signeurs. La forme d'un
+   geste est jugée en nombre d'écarts-types (DTW « Mahalanobis »).
+3. **Quatre composantes**, chacune comparée aux références jugées en *leave-one-out* :
+   forme, rythme (plus long arrêt au milieu du geste, relatif à sa propre vitesse),
+   complétude (DTW à fin libre, dans les deux sens du temps) et amplitude.
+   La note combine les quatre ; `explain()` donne l'angle fautif, la phase et le sens.
+
+### Résultats synthétiques (les 3 scoreurs)
+| scoreur | degradation | type | spearman | monotonie | effet (σ) | chute /100 | derive (σ) | derive /100 | verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| expert_unique_dtw | flexion_index | faute | 0.98 | 0.92 | 0.59 | 9.83 |  |  | faible |
+| expert_unique_dtw | flexion_majeur | faute | 1.00 | 1.00 | 0.78 | 15.12 |  |  | faible |
+| expert_unique_dtw | flexion_pouce | faute | 1.00 | 1.00 | 0.73 | 13.55 |  |  | faible |
+| expert_unique_dtw | rotation_main | faute | 1.00 | 1.00 | 3.75 | 97.68 |  |  | OK |
+| expert_unique_dtw | tremblement | faute | 1.00 | 1.00 | 0.50 | 7.17 |  |  | faible |
+| expert_unique_dtw | geste_trop_petit | faute | 0.86 | 0.80 | 0.27 | 1.83 |  |  | faible |
+| expert_unique_dtw | hesitation | faute | 0.04 | 0.52 | -0.02 | 0.00 |  |  | ECHEC |
+| expert_unique_dtw | inacheve | faute | 0.92 | 0.72 | 0.21 | 0.92 |  |  | faible |
+| expert_unique_dtw | vitesse | nuisance |  |  |  |  | 0.04 | 0.00 | OK |
+| expert_unique_dtw | echelle | nuisance |  |  |  |  | 0.00 | 0.00 | OK |
+| expert_unique_dtw | camera_penchee | nuisance |  |  |  |  | 7.00 | 100.00 | ECHEC |
+| expert_unique_dtw | images_perdues | nuisance |  |  |  |  | 0.03 | 0.00 | OK |
+| expert_unique_dtw | bruit_capteur | nuisance |  |  |  |  | 0.11 | 0.37 | OK |
+| k_voisins_dtw | flexion_index | faute | 0.98 | 0.92 | 0.99 | 22.91 |  |  | faible |
+| k_voisins_dtw | flexion_majeur | faute | 1.00 | 1.00 | 1.23 | 28.55 |  |  | OK |
+| k_voisins_dtw | flexion_pouce | faute | 0.99 | 0.96 | 1.16 | 26.77 |  |  | OK |
+| k_voisins_dtw | rotation_main | faute | 1.00 | 1.00 | 5.91 | 98.68 |  |  | OK |
+| k_voisins_dtw | tremblement | faute | 1.00 | 1.00 | 0.80 | 18.44 |  |  | faible |
+| k_voisins_dtw | geste_trop_petit | faute | 0.89 | 0.84 | 0.36 | 8.03 |  |  | faible |
+| k_voisins_dtw | hesitation | faute | -0.53 | 0.28 | -0.02 | -0.61 |  |  | ECHEC |
+| k_voisins_dtw | inacheve | faute | 0.84 | 0.76 | 0.30 | 6.65 |  |  | faible |
+| k_voisins_dtw | vitesse | nuisance |  |  |  |  | 0.05 | 1.00 | OK |
+| k_voisins_dtw | echelle | nuisance |  |  |  |  | 0.00 | 0.00 | OK |
+| k_voisins_dtw | camera_penchee | nuisance |  |  |  |  | 8.19 | 98.68 | ECHEC |
+| k_voisins_dtw | images_perdues | nuisance |  |  |  |  | 0.05 | 0.62 | OK |
+| k_voisins_dtw | bruit_capteur | nuisance |  |  |  |  | 0.20 | 4.14 | OK |
+| zone_normale_v2 | flexion_index | faute | 0.87 | 0.80 | 0.86 | 24.95 |  |  | faible |
+| zone_normale_v2 | flexion_majeur | faute | 0.99 | 0.96 | 1.73 | 50.09 |  |  | OK |
+| zone_normale_v2 | flexion_pouce | faute | 1.00 | 1.00 | 1.10 | 31.76 |  |  | OK |
+| zone_normale_v2 | rotation_main | faute | 0.94 | 0.80 | 5.46 | 83.11 |  |  | OK |
+| zone_normale_v2 | tremblement | faute | 0.98 | 0.92 | 17.59 | 83.11 |  |  | OK |
+| zone_normale_v2 | geste_trop_petit | faute | 1.00 | 1.00 | 12.60 | 83.11 |  |  | OK |
+| zone_normale_v2 | hesitation | faute | 1.00 | 1.00 | 14.54 | 83.11 |  |  | OK |
+| zone_normale_v2 | inacheve | faute | 1.00 | 1.00 | 25.84 | 83.11 |  |  | OK |
+| zone_normale_v2 | vitesse | nuisance |  |  |  |  | 0.64 | 18.63 | limite |
+| zone_normale_v2 | echelle | nuisance |  |  |  |  | 0.00 | 0.00 | OK |
+| zone_normale_v2 | camera_penchee | nuisance |  |  |  |  | 0.00 | 0.00 | OK |
+| zone_normale_v2 | images_perdues | nuisance |  |  |  |  | 0.51 | 14.62 | limite |
+| zone_normale_v2 | bruit_capteur | nuisance |  |  |  |  | 4.20 | 83.11 | ECHEC |
+
+
+Sur synthétique, la v2 détecte les **8 fautes** (dont hésitation, geste inachevé et geste trop petit,
+que la DTW ratait) et elle est **parfaitement insensible à la caméra penchée et à la taille**.
+Points faibles restants : le **bruit capteur** (les angles amplifient le bruit, et les références
+synthétiques sont presque sans bruit, ce qui exagère sûrement le problème) ; la vitesse et les images
+perdues sont « limite ». Verdict final à lire sur les vraies données.

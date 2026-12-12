@@ -1,0 +1,39 @@
+import numpy as np
+from src import degradations as dg
+from src.features import hand_features, FEATURE_NAMES
+from src.manifold import ManifoldScorer, COMPONENTS
+from src.synthetic import population, wave
+
+SEQ = wave(T=30, rng=1)
+
+
+def test_angles_insensibles_a_la_camera_et_a_la_taille():
+    f = hand_features(SEQ)
+    assert f.shape == (30, len(FEATURE_NAMES))
+    assert np.allclose(hand_features(dg.camera_roll(SEQ, 30)), f, atol=1e-4)
+    assert np.allclose(hand_features(dg.scale(SEQ, 1.7)), f, atol=1e-4)
+
+
+def test_angles_voient_la_flexion():
+    f0, f1 = hand_features(SEQ, smooth=1), hand_features(dg.finger_flexion(SEQ, 30, finger="index"), smooth=1)
+    idx = [k for k, n in enumerate(FEATURE_NAMES) if n.startswith("index : flexion")]
+    delta = np.degrees(f1[:, idx].sum(1) - f0[:, idx].sum(1))
+    sens = np.sign(f0[:, idx].sum())                 # plier plus = dans le sens deja plie
+    assert np.allclose(delta * sens, 30, atol=0.5)
+    autres = [k for k, n in enumerate(FEATURE_NAMES) if n.startswith("majeur")]
+    assert np.allclose(f1[:, autres], f0[:, autres], atol=1e-5)
+
+
+def test_zone_normale_detecte_les_fautes_temporelles():
+    data = population(16, rng=0)
+    tests = dict(list(data.items())[:2]); refs = dict(list(data.items())[2:])
+    s = ManifoldScorer().fit(refs)
+    assert set(s.components_z(SEQ)) == set(COMPONENTS)
+    for g in tests.values():
+        b0 = s.badness(g)
+        assert s.badness(dg.hesitation(g, 0.6)) > b0 + 1
+        assert s.badness(dg.truncation(g, 0.5)) > b0 + 1
+        assert s.badness(dg.amplitude_loss(g, 0.8)) > b0 + 1
+        assert abs(s.badness(dg.camera_roll(g, 30)) - b0) < 1e-3
+    tips = s.explain(dg.finger_flexion(tests["synth_00"], 60, finger="majeur"))
+    assert any("majeur" in t and "trop plie" in t for t in tips)

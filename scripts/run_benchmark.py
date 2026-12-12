@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np
 from src.compare import dtw
 from src.scorers import SingleExpertDTW, KNearestDTW, canonical
+from src.manifold import ManifoldScorer
 from src import benchmark, degradations as dg
 
 ap = argparse.ArgumentParser()
@@ -20,6 +21,7 @@ ap.add_argument("--sign", default="bye")
 ap.add_argument("--synthetic", action="store_true")
 ap.add_argument("--n-test", type=int, default=5, help="nombre de bons gestes a degrader")
 ap.add_argument("--k", type=int, default=5)
+ap.add_argument("--scorers", default="expert,knn,v2", help="liste parmi expert,knn,v2")
 args = ap.parse_args()
 
 if args.synthetic:
@@ -42,7 +44,12 @@ refs = {k: v for k, v in data.items() if k not in tests}
 print(f"{len(data)} gestes : {len(tests)} de test, {len(refs)} de reference")
 
 # 2) scoreurs a comparer
-scorers = [SingleExpertDTW().fit(refs), KNearestDTW(k=args.k).fit(refs)]
+make = {"expert": lambda: SingleExpertDTW(), "knn": lambda: KNearestDTW(k=args.k), "v2": lambda: ManifoldScorer()}
+scorers = []
+for name in args.scorers.split(","):
+    t = time.time()
+    scorers.append(make[name]().fit(refs))
+    print(f"  construit {scorers[-1].name} en {time.time() - t:.0f} s")
 
 # 3) degradations
 rows = []

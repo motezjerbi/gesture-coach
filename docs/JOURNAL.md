@@ -46,3 +46,10 @@
 - Banc lancé par Lolo sur 40 gestes bye. Seule la rotation de la main est bien détectée. Doigt plié de 60° : effet ≈ 0,1 σ (invisible). Geste trop petit, hésitation, inachevé : le score ne baisse pas, parfois il monte. Caméra penchée de 30° : jusqu'à −44 points.
 - Conclusion : le score DTW actuel mesure surtout l'orientation de la main. Plan du scoreur v2 : angles d'articulation, normalisation par la variabilité des références, mesures de rythme, complétude et amplitude (détails dans docs/BENCHMARK.md).
 - Note : installer pytest dans le venv (pip install -r requirements.txt).
+
+## R&D phase 1b : scoreur v2 « zone normale »
+- La main est décrite par 21 angles au lieu de 63 coordonnées. Piège rencontré : un angle « non signé » mélange flexion et écartement ; on mesure donc la flexion autour de l'axe latéral de chaque articulation, et l'écartement dans le plan de la paume. Les tests vérifient qu'un doigt plié de 30° donne exactement +30° sur ce doigt et rien ailleurs.
+- Prototype = moyenne alignée de toutes les références (DBA), plus une bande normale (moyenne et écart-type par instant et par angle). Plus d'expert unique.
+- 4 composantes : forme, rythme (hésitation), complétude (DTW à fin libre), amplitude. Chaque référence est jugée par une bande construite sans elle (leave-one-out).
+- Synthétique : les 8 fautes sont détectées et la caméra penchée n'a plus aucun effet. Reste fragile au bruit capteur.
+- Nouveau : python scripts/coach_v2.py <id ou parquet> donne la note, les 4 écarts et des conseils (« majeur : flexion base trop plié en début de geste »).

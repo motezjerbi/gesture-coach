@@ -47,7 +47,7 @@ def wave(T=40, n_waves=2, max_flex=70.0, rng=None, person=0.0):
     for f in ["index", "majeur", "annulaire", "auriculaire"]:
         lag = person * rng.uniform(-0.1, 0.1)
         fl = np.interp(t, t + lag, flex)
-        seq = np.stack([finger_flexion(seq[i:i + 1], fl[i], finger=f)[0] for i in range(T)])
+        seq = np.stack([finger_flexion(seq[i:i + 1], 10 + fl[i], finger=f, sign=1.0)[0] for i in range(T)])
     R = rotation_matrix(rng.normal(size=3), rng.normal(0, 5 + 15 * person))
     seq = seq @ R.T
     return (seq + rng.normal(0, 0.005, seq.shape)).astype(np.float32)
