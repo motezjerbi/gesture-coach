@@ -21,3 +21,8 @@
 - 4718_1124952146 (0/100) : erreur forte tout le long sauf sur le pouce.
 - 30680_1329657369 (100/100) : erreur faible, sauf un pic au début.
 - Limite observée : les mains sont parfois tournées l'une par rapport à l'autre, car l'orientation n'est pas normalisée. Prochaine étape : alignement de rotation.
+
+## Étape 9b : alignement de rotation
+- À chaque instant, la main de l'élève est tournée pour que l'axe poignet → base du majeur coïncide avec celui de l'expert (rotate_to dans feedback.py).
+- L'erreur par doigt ne mesure plus que la forme des doigts ; l'écart d'orientation est mesuré à part (conseil si > 20°).
+- Résultat : la paume se superpose au milieu du geste. Les écarts restants viennent du pliage des doigts (l'expert plie les doigts pour « bye », l'élève 4718 garde la main tendue).

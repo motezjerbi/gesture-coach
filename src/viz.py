@@ -4,7 +4,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from src.compare import dtw
-from src.feedback import FINGERS
+from src.feedback import FINGERS, rotate_to
 
 BONES = [(0,1),(1,2),(2,3),(3,4),(0,5),(5,6),(6,7),(7,8),(5,9),(9,10),(10,11),(11,12),
          (9,13),(13,14),(14,15),(15,16),(13,17),(0,17),(17,18),(18,19),(19,20)]
@@ -20,6 +20,7 @@ def compare_figure(student, expert, title, out_path, score=None):
     _, path = dtw(student, expert)
     i, j = np.array(path).T
     s, e = student[i], expert[j]
+    s, _ = rotate_to(s, e)
     fig = plt.figure(figsize=(12, 7))
     for c, (name, t) in enumerate(zip(["debut", "milieu", "fin"],
                                       [0, len(path) // 2, len(path) - 1])):
