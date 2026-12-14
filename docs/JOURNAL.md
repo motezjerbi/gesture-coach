@@ -62,3 +62,4 @@
 ## R&D phase 2 (début) : plusieurs signes
 - scripts/build_signs.py : lit data/raw/train.csv (path, participant_id, sequence_id, sign), garde les fichiers présents, construit un .npz par signe (200 séquences max par signe).
 - run_benchmark.py accepte --signs a,b,c et produit outputs/benchmark_moyenne.md : moyenne de chaque mesure sur les signes, et nombre de signes où le verdict est OK. Au-delà de 60 références, tirage au hasard (pour la vitesse).
+- Constat : seuls les 42 fichiers de « bye » étaient téléchargés. scripts/download_signs.py télécharge depuis Kaggle uniquement N fichiers par signe (60 par défaut), en sautant ceux déjà présents. build_signs.py retrouve désormais les fichiers par leur nom, où qu'ils soient sous data/raw.

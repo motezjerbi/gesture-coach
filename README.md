@@ -20,6 +20,7 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - src/synthetic.py : mains synthétiques pour tester sans données
 - src/features.py : la main décrite par 21 angles (flexions, écartements, inclinaisons)
 - src/manifold.py : scoreur v2 « zone normale » (prototype + bande normale, 4 composantes, conseils)
+- scripts/download_signs.py : télécharge depuis Kaggle seulement les fichiers de quelques signes
 - scripts/build_signs.py : construit data/processed/<signe>.npz pour plusieurs signes (--list, --signs, --top)
 - scripts/coach_v2.py : note et conseils v2 pour une séquence du dataset ou votre vidéo
 - tests/ : tests automatiques (`python -m pytest -q`)
