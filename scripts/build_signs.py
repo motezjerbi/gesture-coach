@@ -23,10 +23,14 @@ args = ap.parse_args()
 
 raw = pathlib.Path(args.raw).expanduser()
 df = pd.read_csv(raw / "train.csv")
-df["exists"] = [(raw / p).exists() for p in df.path]
-avail = df[df.exists]
+# on retrouve les fichiers par leur NOM, ou qu'ils soient sous --raw (comme build_processed.py) :
+# l'arborescence locale ne suit pas toujours la colonne path de train.csv
+files = {p.name: p for p in raw.rglob("*.parquet")}
+df["file"] = [files.get(pathlib.Path(p).name) for p in df.path]
+avail = df[df.file.notna()]
 counts = avail.sign.value_counts()
-print(f"{len(df)} lignes dans train.csv, {len(avail)} fichiers presents, {len(counts)} signes")
+print(f"{len(df)} lignes dans train.csv, {len(files)} fichiers .parquet trouves sous {raw}, "
+      f"{len(avail)} reconnus, {len(counts)} signes")
 
 if args.list:
     for s, n in counts.items():
@@ -41,7 +45,7 @@ for sign in signs:
     rows = avail[avail.sign == sign].head(args.max_per_sign)
     out, skipped = {}, 0
     for _, r in rows.iterrows():
-        seq, _ = preprocess(raw / r.path)
+        seq, _ = preprocess(r.file)
         if len(seq) < args.min_frames:
             skipped += 1; continue
         out[f"{r.participant_id}_{r.sequence_id}"] = seq
