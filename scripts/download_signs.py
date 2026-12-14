@@ -8,8 +8,7 @@ Usage :
 Prerequis : la commande `kaggle` fonctionne (cle dans ~/.kaggle/kaggle.json).
 Les fichiers deja presents sont sautes : on peut relancer sans risque apres une coupure.
 """
-import argparse, pathlib, subprocess, sys, zipfile
-from concurrent.futures import ThreadPoolExecutor
+import argparse, pathlib, subprocess, sys, time, zipfile
 import pandas as pd
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -20,7 +19,8 @@ ap.add_argument("--signs", default="")
 ap.add_argument("--top", type=int, default=0)
 ap.add_argument("--per-sign", type=int, default=60)
 ap.add_argument("--prefix", default=None, help="dossier devant train_landmark_files dans le dataset Kaggle")
-ap.add_argument("--workers", type=int, default=4)
+ap.add_argument("--delay", type=float, default=1.5, help="pause entre deux requetes (secondes), pour ne pas etre bloque par Kaggle")
+ap.add_argument("--max-fail", type=int, default=5, help="arret apres ce nombre d'echecs consecutifs")
 ap.add_argument("--zip", default=None, help="archive Kaggle deja telechargee : extraction locale, sans reseau")
 args = ap.parse_args()
 
@@ -54,17 +54,6 @@ if args.zip and len(todo):
     sys.exit()
 
 
-def find_prefix(sample):
-    """Cherche dans la liste des fichiers du dataset Kaggle le dossier qui precede le chemin du csv."""
-    out = subprocess.run(["kaggle", "datasets", "files", args.dataset, "--csv", "--page-size", "200"],
-                         capture_output=True, text=True).stdout
-    for line in out.splitlines():
-        name = line.split(",")[0]
-        if "train_landmark_files/" in name:
-            return name.split("train_landmark_files/")[0]
-    return ""
-
-
 def fetch(path):
     remote = (args.prefix or "") + path
     dest = raw / pathlib.Path(path).parent
@@ -81,20 +70,22 @@ def fetch(path):
 
 
 if len(todo):
+    # 1 requete a la fois, avec une pause, et arret rapide si ca echoue (sinon Kaggle bloque : erreur 429)
     if args.prefix is None:
         ok, msg = fetch(todo.path.iloc[0])
         if not ok:
-            args.prefix = find_prefix(todo.path.iloc[0])
-            print(f"chemin direct refuse ({msg}) ; essai avec le prefixe '{args.prefix}'")
+            sys.exit("Le premier fichier est refuse par Kaggle :\n  " + msg +
+                     "\nArret pour ne pas surcharger l'API. Regardez les noms avec :\n  kaggle datasets files "
+                     + args.dataset + " --page-size 10\npuis relancez avec --prefix '<dossier>/'")
     paths = list(todo.path)
-    done = fail = 0
-    with ThreadPoolExecutor(args.workers) as ex:
-        for k, (ok, msg) in enumerate(ex.map(fetch, paths), 1):
-            done += ok; fail += not ok
-            if not ok and fail <= 3:
-                print("  echec :", msg)
-            if k % 50 == 0 or k == len(paths):
-                print(f"  {k}/{len(paths)} ({fail} echecs)")
-    if fail == len(paths):
-        sys.exit("Aucun fichier telecharge : verifiez `kaggle datasets files " + args.dataset + "` et l'option --prefix")
+    fail = consec = 0
+    for k, p in enumerate(paths, 1):
+        ok, msg = fetch(p)
+        fail += not ok
+        consec = 0 if ok else consec + 1
+        if consec >= args.max_fail:
+            sys.exit(f"{consec} echecs de suite, arret. Dernier message : {msg}")
+        if k % 25 == 0 or k == len(paths):
+            print(f"  {k}/{len(paths)} ({fail} echecs)")
+        time.sleep(args.delay)
 print("Ensuite : python scripts/build_signs.py --signs " + ",".join(signs))
