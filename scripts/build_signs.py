@@ -1,0 +1,52 @@
+"""Construit data/processed/<signe>.npz pour plusieurs signes, depuis train.csv.
+
+Usage :
+  python scripts/build_signs.py --list                     # signes disponibles et nombre de videos
+  python scripts/build_signs.py --signs hello,thankyou     # quelques signes
+  python scripts/build_signs.py --top 20                   # les 20 signes les plus fournis
+Option --raw pour un autre dossier de donnees brutes (defaut : data/raw).
+"""
+import argparse, pathlib, sys
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import numpy as np, pandas as pd
+from src.preprocessing import preprocess
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--raw", default=str(ROOT / "data/raw"))
+ap.add_argument("--list", action="store_true")
+ap.add_argument("--signs", default="")
+ap.add_argument("--top", type=int, default=0)
+ap.add_argument("--max-per-sign", type=int, default=200)
+ap.add_argument("--min-frames", type=int, default=5)
+args = ap.parse_args()
+
+raw = pathlib.Path(args.raw).expanduser()
+df = pd.read_csv(raw / "train.csv")
+df["exists"] = [(raw / p).exists() for p in df.path]
+avail = df[df.exists]
+counts = avail.sign.value_counts()
+print(f"{len(df)} lignes dans train.csv, {len(avail)} fichiers presents, {len(counts)} signes")
+
+if args.list:
+    for s, n in counts.items():
+        print(f"  {s:20s} {n}")
+    sys.exit()
+
+signs = [s for s in args.signs.split(",") if s] or list(counts.index[:args.top])
+if not signs:
+    sys.exit("Precisez --signs, --top ou --list")
+out_dir = ROOT / "data/processed"; out_dir.mkdir(parents=True, exist_ok=True)
+for sign in signs:
+    rows = avail[avail.sign == sign].head(args.max_per_sign)
+    out, skipped = {}, 0
+    for _, r in rows.iterrows():
+        seq, _ = preprocess(raw / r.path)
+        if len(seq) < args.min_frames:
+            skipped += 1; continue
+        out[f"{r.participant_id}_{r.sequence_id}"] = seq
+    np.savez(out_dir / f"{sign}.npz", **out)
+    lens = [len(v) for v in out.values()]
+    print(f"{sign:15s} {len(out):4d} sequences (ignorees : {skipped}), "
+          f"duree mediane {np.median(lens) if lens else 0:.0f} images, "
+          f"{len(set(k.split('_')[0] for k in out))} personnes")

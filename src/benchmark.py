@@ -91,3 +91,20 @@ def to_markdown(summary):
                      f"{f(l.get('monotonie'))} | {f(l.get('effet'))} | {f(l.get('chute_score'))} | "
                      f"{f(l.get('derive'))} | {f(l.get('derive_score'))} | {verdict(l)} |")
     return "\n".join(lines)
+
+
+def aggregate_markdown(summaries):
+    """summaries : {signe: summarize(...)} -> tableau moyen + nombre de signes 'OK'."""
+    groups = {}
+    for summ in summaries.values():
+        for l in summ:
+            groups.setdefault((l["scoreur"], l["degradation"], l["type"]), []).append(l)
+    n = len(summaries)
+    lines = ["| scoreur | degradation | type | spearman | effet (σ) | chute /100 | derive (σ) | derive /100 | signes OK |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    f = lambda ls, k: f"{np.mean([l[k] for l in ls]):.2f}" if k in ls[0] else ""
+    for (sc, name, kind), ls in groups.items():
+        ok = sum(verdict(l) == "OK" for l in ls)
+        lines.append(f"| {sc} | {name} | {kind} | {f(ls, 'spearman')} | {f(ls, 'effet')} | "
+                     f"{f(ls, 'chute_score')} | {f(ls, 'derive')} | {f(ls, 'derive_score')} | {ok}/{n} |")
+    return "\n".join(lines)

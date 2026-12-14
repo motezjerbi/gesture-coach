@@ -58,3 +58,7 @@
 - 5 fautes sur 8 passent à OK (flexions des 3 doigts, tremblement, hésitation) ; caméra penchée : 0 point perdu (contre −44 avant).
 - Échec restant : geste inachevé, mais « bye » est répétitif (moins d'allers-retours ≠ faute nette). À mesurer sur des signes non répétitifs.
 - 4718_1124952146 n'a que 5 images : ce n'était pas un débutant mais une détection ratée. Ajout d'un garde-fou : le coach refuse de noter une séquence trop courte.
+
+## R&D phase 2 (début) : plusieurs signes
+- scripts/build_signs.py : lit data/raw/train.csv (path, participant_id, sequence_id, sign), garde les fichiers présents, construit un .npz par signe (200 séquences max par signe).
+- run_benchmark.py accepte --signs a,b,c et produit outputs/benchmark_moyenne.md : moyenne de chaque mesure sur les signes, et nombre de signes où le verdict est OK. Au-delà de 60 références, tirage au hasard (pour la vitesse).
