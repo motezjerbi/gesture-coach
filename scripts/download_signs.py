@@ -3,6 +3,8 @@
 Usage :
   python scripts/download_signs.py --top 20 --per-sign 60
   python scripts/download_signs.py --signs hello,thankyou --per-sign 60
+  python scripts/download_signs.py --top 20 --zip ~/gesture-translator/asl-100-google-slr.zip
+      (si l'archive complete est deja sur le disque : on extrait seulement les fichiers voulus)
 Prerequis : la commande `kaggle` fonctionne (cle dans ~/.kaggle/kaggle.json).
 Les fichiers deja presents sont sautes : on peut relancer sans risque apres une coupure.
 """
@@ -19,6 +21,7 @@ ap.add_argument("--top", type=int, default=0)
 ap.add_argument("--per-sign", type=int, default=60)
 ap.add_argument("--prefix", default=None, help="dossier devant train_landmark_files dans le dataset Kaggle")
 ap.add_argument("--workers", type=int, default=4)
+ap.add_argument("--zip", default=None, help="archive Kaggle deja telechargee : extraction locale, sans reseau")
 args = ap.parse_args()
 
 raw = pathlib.Path(args.raw).expanduser()
@@ -31,6 +34,24 @@ todo = pd.concat([df[df.sign == s].head(args.per_sign) for s in signs])
 todo = todo[[pathlib.Path(p).name not in have for p in todo.path]]
 print(f"{len(signs)} signes : {', '.join(signs)}")
 print(f"{len(todo)} fichiers a telecharger ({len(have)} deja presents)")
+
+
+if args.zip and len(todo):
+    with zipfile.ZipFile(pathlib.Path(args.zip).expanduser()) as z:
+        members = {pathlib.Path(n).name: n for n in z.namelist() if n.endswith(".parquet")}
+        print(f"archive : {len(members)} fichiers .parquet")
+        n_ok = 0
+        for p in todo.path:
+            m = members.get(pathlib.Path(p).name)
+            if m is None:
+                continue
+            dest = raw / p
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(z.read(m))
+            n_ok += 1
+        print(f"{n_ok}/{len(todo)} fichiers extraits")
+    print("Ensuite : python scripts/build_signs.py --signs " + ",".join(signs))
+    sys.exit()
 
 
 def find_prefix(sample):
@@ -56,7 +77,7 @@ def fetch(path):
             f.extractall(dest)
         z.unlink()
     ok = (dest / pathlib.Path(path).name).exists()
-    return ok, (r.stderr or r.stdout).strip()[-200:]
+    return ok, (r.stdout + r.stderr).strip().replace(chr(10), ' | ')[-400:]
 
 
 if len(todo):
