@@ -53,3 +53,8 @@
 - 4 composantes : forme, rythme (hésitation), complétude (DTW à fin libre), amplitude. Chaque référence est jugée par une bande construite sans elle (leave-one-out).
 - Synthétique : les 8 fautes sont détectées et la caméra penchée n'a plus aucun effet. Reste fragile au bruit capteur.
 - Nouveau : python scripts/coach_v2.py <id ou parquet> donne la note, les 4 écarts et des conseils (« majeur : flexion base trop plié en début de geste »).
+
+## R&D phase 1b : v2 sur les vraies données bye
+- 5 fautes sur 8 passent à OK (flexions des 3 doigts, tremblement, hésitation) ; caméra penchée : 0 point perdu (contre −44 avant).
+- Échec restant : geste inachevé, mais « bye » est répétitif (moins d'allers-retours ≠ faute nette). À mesurer sur des signes non répétitifs.
+- 4718_1124952146 n'a que 5 images : ce n'était pas un débutant mais une détection ratée. Ajout d'un garde-fou : le coach refuse de noter une séquence trop courte.

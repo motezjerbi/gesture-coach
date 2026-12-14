@@ -27,8 +27,12 @@ for item in args.items:
         seq, _ = preprocess(item)
         refs = data
     s = ManifoldScorer().fit(refs)
-    z = s.components_z(seq)
     print(f"\n=== {pathlib.Path(item).stem} ({len(seq)} images) ===")
+    ok, why = s.can_judge(seq)
+    if not ok:
+        print(f"Pas de note : {why}. Refaites la video (main bien visible, geste entier).")
+        continue
+    z = s.components_z(seq)
     print(f"Score : {s.score(seq):.0f}/100")
     print("Ecart a la zone normale (en sigma, 0 = typique, > 2 = inhabituel) :")
     for k, v in z.items():

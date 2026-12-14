@@ -37,3 +37,11 @@ def test_zone_normale_detecte_les_fautes_temporelles():
         assert abs(s.badness(dg.camera_roll(g, 30)) - b0) < 1e-3
     tips = s.explain(dg.finger_flexion(tests["synth_00"], 60, finger="majeur"))
     assert any("majeur" in t and "trop plie" in t for t in tips)
+
+
+def test_garde_fou_sequence_trop_courte():
+    data = population(12, rng=0)
+    s = ManifoldScorer().fit(data)
+    assert s.can_judge(SEQ)[0]
+    ok, why = s.can_judge(SEQ[:5])
+    assert not ok and "trop courte" in why

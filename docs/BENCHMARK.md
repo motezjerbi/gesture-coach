@@ -160,3 +160,30 @@ que la DTW ratait) et elle est **parfaitement insensible à la caméra penchée 
 Points faibles restants : le **bruit capteur** (les angles amplifient le bruit, et les références
 synthétiques sont presque sans bruit, ce qui exagère sûrement le problème) ; la vitesse et les images
 perdues sont « limite ». Verdict final à lire sur les vraies données.
+
+### Résultats sur les vraies données `bye` (v2)
+
+| dégradation | expert unique | 5 voisins | **v2 zone normale** |
+|---|---|---|---|
+| flexion index | ÉCHEC | faible (0,09 σ) | **OK** (spearman 0,99 ; 1,19 σ ; −34 pts) |
+| flexion majeur | ÉCHEC | faible (0,10 σ) | **OK** (0,99 ; 1,12 σ ; −32 pts) |
+| flexion pouce | faible | faible | **OK** (0,99 ; 2,72 σ ; −78 pts) |
+| rotation main | OK | OK | faible (0,85 ; 0,78 σ) |
+| tremblement | faible | faible | **OK** (0,93 ; 2,53 σ) |
+| geste trop petit | ÉCHEC | ÉCHEC | faible (0,77 ; 1,72 σ) |
+| hésitation | ÉCHEC | ÉCHEC | **OK** (1,00 ; 7,68 σ) |
+| inachevé | ÉCHEC | ÉCHEC | ÉCHEC (−0,12) |
+| caméra penchée | ÉCHEC (−19 pts) | ÉCHEC (−44 pts) | **OK (0 pt)** |
+| vitesse / échelle / images perdues | OK | OK | OK (≤ 9 pts) |
+| bruit capteur | OK | OK | limite (−23 pts) |
+
+**Bilan :** 5 fautes sur 8 passent de « échec/faible » à OK, et la caméra n'a plus d'effet.
+Restent : (1) *geste inachevé* : « bye » est une main qui s'agite plusieurs fois ; couper la fin
+donne juste moins d'allers-retours, ce que font aussi certains natifs. Ce n'est pas mesurable sur un
+signe répétitif : il faut des signes non répétitifs (phase 2). (2) *orientation* : seulement 2 angles
+d'inclinaison, et les natifs varient beaucoup sur ce point. (3) *bruit capteur* : à traiter par un
+meilleur lissage ou par l'encodeur appris.
+
+**Découverte sur les données :** la séquence `4718_1124952146`, classée « pire signeur » depuis le
+début, ne contient que **5 images** : c'est une détection ratée, pas un débutant. D'où le garde-fou
+`can_judge()` : sous 30 % de la durée médiane (ou 10 images), le coach refuse de noter.

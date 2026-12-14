@@ -60,6 +60,14 @@ class ManifoldScorer(Scorer):
         self.dba_iters = dba_iters
 
     # ---- construction de la bande normale ----
+    def can_judge(self, seq, min_frac=0.3, min_frames=10):
+        """Garde-fou : refuse de noter un geste trop court pour etre juge (detection ratee,
+        video coupee). Retourne (ok, raison)."""
+        need = max(min_frames, int(min_frac * self.median_len))
+        if len(seq) < need:
+            return False, f"sequence trop courte : {len(seq)} images, il en faut au moins {need}"
+        return True, ""
+
     def _feat(self, seq):
         """Angles du geste, avec la flexion orientee : positif = plie vers la paume."""
         f = hand_features(seq)
@@ -67,6 +75,7 @@ class ManifoldScorer(Scorer):
         return f
 
     def _fit(self):
+        self.median_len = float(np.median([len(v) for v in self.refs.values()]))
         raw = [hand_features(v) for v in self.refs.values()]
         # les doigts sont en moyenne un peu plies vers la paume : cela fixe le signe
         self.flex_sign = 1.0 if np.median(np.concatenate([r[:, :15] for r in raw])) >= 0 else -1.0
