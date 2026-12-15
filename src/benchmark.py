@@ -25,14 +25,32 @@ def _spearman(x, y):
     return float(np.corrcoef(rx, ry)[0, 1])
 
 
-def run(scorer, tests, names=None, seed=0):
-    """Retourne la liste des mesures brutes (une ligne par geste x degradation x severite)."""
+def away_sign(seq, refs, finger):
+    """Sens de flexion qui ELOIGNE ce geste de la norme des references (+1 ou -1).
+
+    Un bon geste n'est jamais exactement sur la moyenne : si son doigt est un peu moins plie
+    que la moyenne, le plier un peu le rapproche de la norme (le score monte, a raison).
+    Pour mesurer la monotonie d'un score, la faute doit donc partir dans l'autre sens.
+    """
+    mine = dg.signed_bends(seq, finger).sum(1).mean()
+    norm = np.mean([dg.signed_bends(r, finger).sum(1).mean() for r in refs.values()])
+    return 1.0 if mine >= norm else -1.0
+
+
+def run(scorer, tests, names=None, seed=0, refs=None):
+    """Retourne la liste des mesures brutes (une ligne par geste x degradation x severite).
+
+    refs : si fourni, les flexions de doigt partent dans le sens qui eloigne de la norme.
+    """
     rows = []
     for t_i, (key, seq) in enumerate(tests.items()):
         for name in names or dg.CATALOG:
-            _, _, sevs, kind, unit = dg.CATALOG[name]
+            fn, kw, sevs, kind, unit = dg.CATALOG[name]
+            kw = dict(kw)
+            if refs is not None and fn is dg.finger_flexion:
+                kw["sign"] = away_sign(seq, refs, kw["finger"])
             for sev in sevs:
-                x = dg.apply(name, seq, sev, rng=seed + t_i)
+                x = fn(seq, sev, seed + t_i, **kw)
                 rows.append(dict(scoreur=scorer.name, geste=key, degradation=name, type=kind,
                                  unite=unit, severite=sev, badness=scorer.badness(x),
                                  score=scorer.score(x)))

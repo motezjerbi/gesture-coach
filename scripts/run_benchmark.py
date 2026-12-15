@@ -24,6 +24,8 @@ ap.add_argument("--synthetic", action="store_true")
 ap.add_argument("--n-test", type=int, default=5, help="nombre de bons gestes a degrader")
 ap.add_argument("--max-refs", type=int, default=60, help="references tirees au hasard au-dela (vitesse)")
 ap.add_argument("--k", type=int, default=5)
+ap.add_argument("--fautes-brutes", action="store_true",
+                help="flexions toujours dans le sens deja plie (ancien banc) au lieu de 'loin de la norme'")
 ap.add_argument("--scorers", default="expert,knn,v2", help="liste parmi expert,knn,v2")
 args = ap.parse_args()
 OUT = ROOT / "outputs"; OUT.mkdir(exist_ok=True)
@@ -62,7 +64,7 @@ def run_sign(sign):
     for name in args.scorers.split(","):
         t = time.time()
         s = MAKE[name]().fit(refs)
-        rows += benchmark.run(s, tests)
+        rows += benchmark.run(s, tests, refs=None if args.fautes_brutes else refs)
         scorers.append(s)
         print(f"  {s.name} : {time.time() - t:.0f} s")
     summary = benchmark.summarize(rows, {s.name: s.pop_std for s in scorers})
