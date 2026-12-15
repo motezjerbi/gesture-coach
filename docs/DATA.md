@@ -47,3 +47,8 @@ garde-fou `can_judge()` doit filtrer au moment du coaching.
 
 Remarque : `bye.npz` contient maintenant 61 séquences (contre 40 en phase 1) ; les résultats de
 phase 1 restent ceux documentés dans `BENCHMARK.md`.
+
+## Jeu complet (phase 3)
+L'archive contient 80 signes (31 724 vidéos), extraits en entier puis préparés avec
+`build_signs.py --top 100 --max-per-sign 400`. 60 signes servent au pré-entraînement de l'encodeur,
+les 20 signes du banc ne sont jamais vus à l'entraînement.

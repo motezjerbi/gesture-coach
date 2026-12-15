@@ -88,3 +88,4 @@
 - src/encoder.py : Transformer temporel sur les angles + emplacement ; pré-entraînement sans étiquettes (reconstruction masquée + invariance aux nuisances). Les fautes du banc ne sont jamais vues à l'entraînement.
 - Scoreur hybride : forme dans l'espace appris, rythme/complétude/amplitude sur les angles (sinon l'hésitation devient invisible : 9/10 → 0/10).
 - Premier essai sur 10 signes (560 gestes), testé sur 10 autres : moins bon que la v2 sur la forme, attendu avec si peu de données. Entraînement complet (~25 000 gestes) à lancer chez Lolo. Détails : docs/ENCODER.md.
+- Entraînement complet chez Lolo : archive = 80 signes ; pré-entraînement sur 60 signes hors banc (21 371 gestes, 15 époques, 62 min CPU). Sur les 20 signes jamais vus : encodeur ≈ v2 ; mieux sur l'orientation (14 vs 11), moins bien sur index/majeur (2 vs 4, 1 vs 5) ; inachevé 0/20 pour les deux. Prochaine étape : ensemble v2 + encodeur et intervalles de confiance du banc.

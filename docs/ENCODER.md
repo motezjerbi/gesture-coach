@@ -44,3 +44,33 @@ l'archive complète (80 signes, ~25 000 gestes), puis le banc sur les 20 signes 
 
 ## Entraînement complet (machine de Lolo, CPU)
 Voir le README (« Phase 3 »). Durée estimée : 1 à 2 h pour 15 époques sur ~25 000 gestes.
+
+## Entraînement complet (machine de Lolo, CPU, 62 min)
+L'archive contient en fait **80 signes** (31 724 vidéos). Pré-entraînement sur les **60 signes hors
+banc** (21 371 gestes, 15 époques) ; banc sur les **20 signes jamais vus** par l'encodeur.
+Pertes finales : reconstruction 0,151, contrastif 0,033 (la courbe est plate dès l'époque 12).
+
+| signes OK / 20 | v2 (angles) | encodeur v3 (hybride) |
+|---|---|---|
+| flexion index | 4 | 2 |
+| flexion majeur | 5 | 1 |
+| flexion pouce | 15 | 15 |
+| rotation main | 11 | **14** |
+| tremblement | 5 | 3 |
+| geste trop petit | 3 | 4 |
+| hésitation | 18 | 18 |
+| inachevé | 0 | 0 |
+| vitesse / images perdues / bruit (nuisances) | 13 / 17 / 16 | 14 / 16 / 17 |
+| échelle / caméra penchée | 20 / 20 | 20 / 20 |
+
+**Lecture.**
+- L'encodeur **généralise** à des signes jamais vus : il fait jeu égal avec la v2 sur la plupart des
+  lignes, et **mieux sur l'orientation de la main** (14 contre 11).
+- Il est **moins fin sur les doigts** (index, majeur) et le tremblement : ses objectifs
+  d'entraînement (retrouver des images cachées, reconnaître un même geste sous des nuisances)
+  ne l'obligent pas à séparer finement la position de chaque doigt.
+- Aucun des deux ne voit le geste inachevé.
+- Les deux approches ont des **forces complémentaires** → prochaine étape naturelle : les combiner
+  (ensemble), ce qui était aussi prévu pour la fiabilité.
+- Limite du banc : 5 gestes de test par signe, donc un écart de 1 à 3 signes peut être du bruit.
+  Il faut des intervalles de confiance.
