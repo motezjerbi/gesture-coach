@@ -232,3 +232,27 @@ nuisance : dérive < 0,5 σ).
 
 Synthétique v2.1 : 7 fautes sur 8 OK (index « faible »), rotation de la main de nouveau détectée
 (effet 17 σ), vitesse et images perdues repassent OK ; le bruit capteur reste l'échec principal.
+
+### Résultats v2.1 sur 20 signes (signes OK sur 20 : v2 → v2.1)
+
+| dégradation | v2 | v2.1 | effet v2.1 | chute /100 v2.1 |
+|---|---|---|---|---|
+| flexion index | 7 | 7 | 1,12 σ (0,88) | −21 |
+| flexion majeur | 5 | 6 | 1,45 σ (0,93) | −26 |
+| flexion pouce | 11 | **13** | 2,03 σ (1,19) | −39 |
+| rotation main | 1 | **11** | 1,84 σ (0,32) | −34 |
+| tremblement | 6 | 5 | 1,87 σ | −34 |
+| geste trop petit | 7 | 5 | 2,06 σ | −40 |
+| hésitation | 20 | 20 | 5,94 σ | −86 |
+| inachevé | 0 | 0 | 0,22 σ | −4 |
+| vitesse (nuisance) | 17 | 17 | dérive 5,9 pts | |
+| caméra penchée (nuisance) | 20 | 20 | 0 pt | |
+| images perdues (nuisance) | 16 | 17 | 5,8 pts | |
+| bruit capteur (nuisance) | 15 | **18** | 5,6 pts | |
+
+Les deux corrections fonctionnent : l'orientation passe de 1 à 11 signes sur 20, et les fautes de
+doigt pèsent plus (effet ×1,3 à ×1,7). La plupart des fautes ont maintenant un effet > 1 σ en
+moyenne ; ce qui les fait encore classer « faibles » sur certains signes est surtout la
+**monotonie** (spearman 0,7 à 0,8) : aux petites sévérités (10°, 20°), le score bouge à peine et
+parfois dans le mauvais sens. Prochain chantier : la complétude (0/20) et la sensibilité aux
+petites fautes, étudiées directement sur les données.
