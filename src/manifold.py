@@ -57,13 +57,30 @@ def _softplus(z):
 class ManifoldScorer(Scorer):
     name = "zone_normale_v2"
 
-    def __init__(self, dba_iters=3):
+    def __init__(self, dba_iters=3, trim=True):
         self.dba_iters = dba_iters
+        self.trim = trim            # decoupe la partie active (debut/fin immobiles retires)
 
-    # ---- construction de la bande normale ----
+    def _prep(self, seq):
+        """Normalisation + decoupage : si la video est beaucoup plus longue qu'un geste normal
+        (signe repete, video longue), on ne garde que la fenetre qui ressemble le plus au
+        geste type (fenetres de 0,75 a 1,5 fois la duree mediane, comparees par DTW)."""
+        s = canonical(seq)
+        if not self.trim or getattr(self, "mu", None) is None or len(s) <= 2 * self.median_len:
+            return s
+        f = self._feat(s)
+        best, span = np.inf, (0, len(s))
+        for w in {int(round(r * self.median_len)) for r in (0.75, 1.0, 1.25, 1.5)}:
+            for a in range(0, len(s) - w + 1, 2):
+                d, _ = align(_z_cost(f[a:a + w], self.mu, self.sd))
+                if d < best:
+                    best, span = d, (a, a + w)
+        return s[span[0]:span[1]]
+
     def can_judge(self, seq, min_frac=0.3, min_frames=6):
         """Garde-fou : refuse de noter un geste trop court pour etre juge (detection ratee,
         video coupee). Retourne (ok, raison)."""
+        seq = self._prep(seq)
         need = max(min_frames, int(min_frac * self.median_len))
         if len(seq) < need:
             return False, f"sequence trop courte : {len(seq)} images, il en faut au moins {need}"
@@ -79,6 +96,9 @@ class ManifoldScorer(Scorer):
         return f
 
     def _fit(self):
+        self.mu = None
+        if self.trim:
+            self.refs = {k: self._prep(v) for k, v in self.refs.items()}
         self.median_len = float(np.median([len(v) for v in self.refs.values()]))
         # references aberrantes ecartees : trop courtes (detection ratee) ou beaucoup trop
         # longues (main restee visible avant/apres le signe). Sur les donnees reelles, certains
@@ -171,16 +191,16 @@ class ManifoldScorer(Scorer):
         return float(_softplus(z).sum())
 
     def components_z(self, seq):
-        c = self._components(self._feat(canonical(seq)), self.mu, self.sd, self.amp_ref)
+        c = self._components(self._feat(self._prep(seq)), self.mu, self.sd, self.amp_ref)
         return dict(zip(COMPONENTS, (c - self.center) / self.scale))
 
     def badness(self, seq):
-        return self._combine(self._components(self._feat(canonical(seq)), self.mu, self.sd, self.amp_ref))
+        return self._combine(self._components(self._feat(self._prep(seq)), self.mu, self.sd, self.amp_ref))
 
     # ---- feedback explicable ----
     def explain(self, seq, top=3):
         """Conseils : quels angles sortent de la bande normale, quand et dans quel sens."""
-        f = self._feat(canonical(seq))
+        f = self._feat(self._prep(seq))
         _, path = align(_z_cost(f, self.mu, self.sd))
         i, j = np.array(path).T
         z = (f[i] - self.mu[j]) / self.sd[j]

@@ -27,6 +27,7 @@ ap.add_argument("--scorer", default="v2", choices=["v2", "ens"])
 ap.add_argument("--encodeur", default=str(ROOT / "models/encodeur.pt"))
 ap.add_argument("--emplacement", action="store_true")
 ap.add_argument("--max-refs", type=int, default=60)
+ap.add_argument("--sans-decoupe", action="store_true", help="desactive le decoupage de la partie active")
 ap.add_argument("--alpha", type=float, default=0.10)
 args = ap.parse_args()
 
@@ -38,9 +39,9 @@ CAPTURE = {"bruit_fort (0,04)": ("bruit_capteur", 0.04), "bruit_tres_fort (0,08)
 
 def make_scorer():
     if args.scorer == "v2":
-        return ManifoldScorer()
+        return ManifoldScorer(trim=not args.sans_decoupe)
     from src.encoder import EnsembleScorer, load
-    return EnsembleScorer(load(args.encodeur))
+    return EnsembleScorer(load(args.encodeur), trim=not args.sans_decoupe)
 
 
 def load_sign(sign):
@@ -83,7 +84,7 @@ for sign in [s for s in args.signs.split(",") if s]:
     print(f"{sign:12s} {len(tests)} natifs de test, {len(refs)} references, {time.time() - t:.0f} s")
 
 pct = lambda l, s: 100 * np.mean([x in s for x in l])
-lines = [f"Scoreur : {args.scorer}, alpha = {args.alpha:.0%} (faute si p <= {args.alpha/2:.0%}, "
+lines = [f"Scoreur : {args.scorer}{' (sans decoupe)' if args.sans_decoupe else ''}, alpha = {args.alpha:.0%} (faute si p <= {args.alpha/2:.0%}, "
          f"incertain si p <= {2*args.alpha:.0%})", "",
          "| categorie | n | faute % | faute ou incertain % | incertain % | abstention % | conforme % |",
          "|---|---|---|---|---|---|---|"]
@@ -93,4 +94,5 @@ for cat, l in rows.items():
 md = "\n".join(lines)
 print("\n" + md)
 out = ROOT / "outputs"; out.mkdir(exist_ok=True)
-(out / f"fiabilite_{args.scorer}.md").write_text(md + "\n")
+tag = args.scorer + ("_sans_decoupe" if args.sans_decoupe else "")
+(out / f"fiabilite_{tag}.md").write_text(md + "\n")

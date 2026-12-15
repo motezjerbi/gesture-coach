@@ -185,8 +185,8 @@ class EncoderScorer(ManifoldScorer):
     """
     name = "encodeur_v3"
 
-    def __init__(self, model, dba_iters=3):
-        super().__init__(dba_iters)
+    def __init__(self, model, dba_iters=3, trim=True):
+        super().__init__(dba_iters, trim)
         self.model = model
 
     def _fit(self):
@@ -247,14 +247,14 @@ class EncoderScorer(ManifoldScorer):
 
     def badness(self, seq):
         from src.scorers import canonical
-        s = canonical(seq)
+        s = self._prep(seq)
         c = self._hybrid(self._feat(s), self._embed(s), (self.mu, self.sd), (self.emu, self.esd), self.amp_ref)
         return self._combine(c)
 
     def components_z(self, seq):
         from src.scorers import canonical
         from src.manifold import COMPONENTS
-        s = canonical(seq)
+        s = self._prep(seq)
         c = self._hybrid(self._feat(s), self._embed(s), (self.mu, self.sd), (self.emu, self.esd), self.amp_ref)
         return dict(zip(COMPONENTS, (c - self.center) / self.scale))
 
@@ -286,6 +286,6 @@ class EnsembleScorer(EncoderScorer):
 
     def components_z(self, seq):
         from src.scorers import canonical
-        s = canonical(seq)
+        s = self._prep(seq)
         c = self._hybrid(self._feat(s), self._embed(s), (self.mu, self.sd), (self.emu, self.esd), self.amp_ref)
         return dict(zip(self.COMPONENTS, (c - self.center) / self.scale))

@@ -48,3 +48,26 @@ def open_end_coverage(cost, tol=0.0):
     norm = D[n, 1:] / (n + np.arange(1, m + 1))
     ok = np.nonzero(norm <= norm.min() * (1 + tol))[0]
     return (int(ok.max()) + 1) / m
+
+
+def best_window(cost):
+    """DTW 'sous-sequence' : cost (m, n) entre un prototype (m images, a parcourir en entier)
+    et une longue sequence (n images, debut et fin libres). Retourne (debut, fin) de la
+    fenetre de la longue sequence qui correspond le mieux au prototype (fin exclue).
+    Le cout de chaque fin possible est normalise par la longueur du chemin."""
+    m, n = cost.shape
+    D = np.full((m + 1, n + 1), np.inf)
+    L = np.zeros((m + 1, n + 1))
+    S = np.zeros((m + 1, n + 1), dtype=int)
+    D[0, :] = 0
+    S[0, :] = np.arange(n + 1)
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            cands = ((D[i - 1, j - 1], L[i - 1, j - 1], S[i - 1, j - 1]),
+                     (D[i - 1, j], L[i - 1, j], S[i - 1, j]),
+                     (D[i, j - 1], L[i, j - 1], S[i, j - 1]))
+            d, l, s = min(cands, key=lambda c: (c[0] + cost[i - 1, j - 1]) / (c[1] + 1))
+            D[i, j], L[i, j], S[i, j] = d + cost[i - 1, j - 1], l + 1, s
+    norm = D[m, 1:] / L[m, 1:]
+    e = int(np.argmin(norm)) + 1
+    return int(S[m, e]), e

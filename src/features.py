@@ -66,3 +66,35 @@ def hand_features(seq, smooth=3):
     if seq.shape[1] == 22:                      # emplacement du poignet (repere des epaules)
         out += [seq[:, 21, 0], seq[:, 21, 1]]
     return np.stack(out, 1).astype(np.float32)
+
+
+def active_span(seq, rel=0.25, margin=1, min_len=6):
+    """Debut et fin de la PARTIE ACTIVE du geste : (debut, fin) a garder, fin exclue.
+
+    Vitesse a chaque image = changement des angles de la main (+ deplacement du poignet si
+    l'emplacement est connu), chaque caracteristique ramenee a sa propre echelle dans la
+    sequence. Une image est 'active' si sa vitesse depasse `rel` x le 80e centile.
+    Seuls le DEBUT et la FIN immobiles sont coupes : une hesitation au milieu du geste est
+    conservee (c'est une faute a juger, pas du vide).
+    """
+    n = len(seq)
+    if n <= min_len:
+        return 0, n
+    f = hand_features(seq, smooth=3)
+    d = np.abs(np.diff(f, axis=0))
+    scale = np.percentile(d, 90, axis=0) + 1e-6
+    v = (d / scale).mean(1)                       # vitesse entre t et t+1
+    thr = rel * np.percentile(v, 80)
+    active = np.nonzero(v > thr)[0]
+    if len(active) == 0:
+        return 0, n
+    s, e = max(0, active[0] - margin), min(n, active[-1] + 2 + margin)
+    if e - s < min_len:                           # trop court : on elargit autour du centre
+        c = (s + e) // 2
+        s, e = max(0, c - min_len // 2), min(n, max(0, c - min_len // 2) + min_len)
+    return int(s), int(e)
+
+
+def trim_active(seq, **kw):
+    s, e = active_span(seq, **kw)
+    return seq[s:e]

@@ -55,3 +55,27 @@ est construit sur les autres. Fautes à sévérité moyenne (doigt 45°, main to
   Piste : découper automatiquement la partie active du geste.
 
 Usage : `python scripts/evaluate_reliability.py --signs <signes> --emplacement [--scorer ens]`
+
+## Découpage de la partie active
+**Hypothèse de départ** : les refus viennent d'images immobiles avant/après le signe.
+**Vérifié sur les données : faux.** Un détecteur de début/fin de mouvement (`active_span` dans
+`src/features.py`) ne coupe presque rien : les vidéos Kaggle sont déjà cadrées autour du signe.
+La vraie cause : **11 % des vidéos sont très longues** (plus de 3× la durée médiane), et la main y
+bouge tout le temps : le signe est **répété** ou exécuté très lentement.
+
+**Correction retenue : découpage par alignement** (`ManifoldScorer._prep`). Quand une vidéo dure plus
+de 2× la durée médiane, le coach cherche la fenêtre (0,75 à 1,5× la durée médiane) qui ressemble
+le plus au geste type (DTW dans la zone normale), et ne juge que cette fenêtre. Le même découpage
+s'applique aux gestes jugés et peut être désactivé (`ManifoldScorer(trim=False)`).
+
+| natifs mis de côté (214) | sans découpage | avec découpage |
+|---|---|---|
+| fausses « fautes » | 1 % | **1 %** (garantie conservée) |
+| abstentions | 22 % | **8 %** (5 à 10 images utiles, ou vidéo très bruitée) |
+| jugés « conformes » | 61 % | **73 %** |
+
+Le reste ne bouge pas (détection des fautes, nuisances, refus des vidéos très bruitées : 82 à 98 %).
+**Effet secondaire assumé** : sur une vidéo longue, le coach juge la meilleure exécution du signe ;
+une hésitation placée hors de cette fenêtre n'est pas vue (hésitation signalée : 91 % → 80 % en
+incluant ces vidéos longues). L'outil `active_span` reste disponible pour les vidéos personnelles,
+où la main entre souvent dans le champ avant le signe.

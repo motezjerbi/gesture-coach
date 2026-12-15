@@ -33,7 +33,12 @@ ap.add_argument("--encodeur", default=str(ROOT / "models/encodeur.pt"), help="mo
 args = ap.parse_args()
 OUT = ROOT / "outputs"; OUT.mkdir(exist_ok=True)
 MAKE = {"expert": lambda: SingleExpertDTW(), "knn": lambda: KNearestDTW(k=args.k),
-        "v2": lambda: ManifoldScorer(), "enc": lambda: _enc(), "ens": lambda: _enc(ensemble=True)}
+        "v2": lambda: ManifoldScorer(), "v2brut": lambda: _named(ManifoldScorer(trim=False), "v2_sans_decoupe"), "enc": lambda: _enc(), "ens": lambda: _enc(ensemble=True)}
+
+
+def _named(s, name):
+    s.name = name
+    return s
 
 
 def _enc(ensemble=False):

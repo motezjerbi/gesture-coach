@@ -99,3 +99,7 @@
 - Verdict conforme : faute si p ≤ 5 %, incertain si p ≤ 20 %, sinon conforme ; abstention si vidéo trop courte/longue ou trop bruitée (indice de zigzags des angles, règle conforme).
 - Sur 20 signes, 214 natifs mis de côté : 1 % de fausses fautes (garantie ≤ 5 %), nuisances 0-2 %, vidéos très bruitées refusées à 84-98 %. Détection à sévérité moyenne : hésitation 91 % signalée, pouce 59 %, autres 17-46 %. 22 % d'abstentions sur natifs (durée). Détails : docs/RELIABILITY.md.
 - can_judge : minimum abaissé de 10 à 6 images (12 % des vidéos réelles ont moins de 10 images).
+
+## Découpage de la partie active
+- Hypothèse (images immobiles avant/après le signe) vérifiée et réfutée : les vidéos Kaggle sont déjà cadrées. Vraie cause des refus : 11 % de vidéos très longues (signe répété ou lent).
+- Découpage par alignement : au-delà de 2× la durée médiane, le coach garde la fenêtre la plus proche du geste type. Natifs refusés : 22 % → 8 %, fausses fautes toujours 1 %. Effet secondaire : une hésitation hors de la fenêtre n'est pas vue sur les vidéos longues.
