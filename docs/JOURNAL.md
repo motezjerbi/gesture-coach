@@ -65,3 +65,4 @@
 - Constat : seuls les 42 fichiers de « bye » étaient téléchargés. scripts/download_signs.py télécharge depuis Kaggle uniquement N fichiers par signe (60 par défaut), en sautant ceux déjà présents. build_signs.py retrouve désormais les fichiers par leur nom, où qu'ils soient sous data/raw.
 - Téléchargement fichier par fichier refusé par Kaggle (1 163 échecs, puis blocage 429 temporaire). Correctif : download_signs.py envoie une requête à la fois, fait une pause et s'arrête au premier refus.
 - Solution retenue : archive complète téléchargée en une requête (13 Go, /mnt/c/Users/user/kaggle_asl), puis extraction des 20 signes visés seulement (option --zip, sans réseau).
+- 20 signes prêts : 1 124 séquences, ~20 personnes par signe, durée médiane 16 à 24 images. Détail dans docs/DATA.md.

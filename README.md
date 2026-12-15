@@ -26,7 +26,7 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - tests/ : tests automatiques (`python -m pytest -q`)
 
 ## Vers un modèle robuste
-Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
+Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA.md](docs/DATA.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Avancement
 - [x] 1-4 Environnement, Kaggle, données, inspection
