@@ -61,7 +61,7 @@ class ManifoldScorer(Scorer):
         self.dba_iters = dba_iters
 
     # ---- construction de la bande normale ----
-    def can_judge(self, seq, min_frac=0.3, min_frames=10):
+    def can_judge(self, seq, min_frac=0.3, min_frames=6):
         """Garde-fou : refuse de noter un geste trop court pour etre juge (detection ratee,
         video coupee). Retourne (ok, raison)."""
         need = max(min_frames, int(min_frac * self.median_len))

@@ -1,0 +1,57 @@
+# Phase 4 : un coach qui sait douter
+
+## Principe
+Un coach fiable ne donne pas toujours une note. Il dit **« faute »** seulement quand il en est
+sûr, **« incertain »** quand c'est limite, et il **refuse de noter** une vidéo inexploitable.
+
+### 1. Verdict à fausse alarme garantie (prédiction conforme, `src/reliability.py`)
+Chaque signeur natif de référence a déjà été jugé par un modèle construit **sans lui**
+(leave-one-out). Pour un nouveau geste, on compte combien de natifs ont une note au moins
+aussi mauvaise : c'est la *p-valeur conforme* `p = (1 + nb natifs pires ou égaux) / (n + 1)`.
+
+| p | verdict | garantie |
+|---|---|---|
+| p ≤ 5 % | **faute** | un bon geste n'est classé « faute » que **≤ 5 % du temps** |
+| 5 % < p ≤ 20 % | **incertain** : refaites le geste | ≤ 15 % des bons gestes |
+| p > 20 % | **conforme** | |
+
+La garantie est **mathématique**, quelle que soit la qualité du modèle (hypothèse : le geste
+vient de la même population que les natifs). Un meilleur modèle n'améliore pas la garantie :
+il améliore la **détection** des vraies fautes.
+
+### 2. Abstention sur vidéo douteuse
+- trop courte (moins de 6 images ou de 30 % de la durée médiane) ou trop longue (plus de 3×) ;
+- trop bruitée : les « zigzags » image par image des angles de la main sont comparés à ceux
+  des natifs, avec la même règle conforme (seuil 5 %).
+Le coach ne note pas, il demande une meilleure vidéo.
+
+## Mesure sur 20 signes (`scripts/evaluate_reliability.py`, scoreur v2 + emplacement)
+Pour chaque signe, 20 % des natifs tirés au hasard sont mis de côté (214 au total) ; le coach
+est construit sur les autres. Fautes à sévérité moyenne (doigt 45°, main tournée 30°, etc.).
+
+| catégorie | faute % | faute ou incertain % | abstention % |
+|---|---|---|---|
+| **natifs mis de côté** | **1** (garantie ≤ 5) | 17 (attendu ≤ 20) | 22 |
+| hésitation | 43 | **91** | 5 |
+| flexion pouce | 21 | 59 | 5 |
+| geste trop petit | 9 | 46 | 0 |
+| flexion majeur / index | 7 / 5 | 37 / 31 | 6 / 5 |
+| rotation main | 6 | 29 | 5 |
+| geste inachevé | 2 | 23 | 17 |
+| tremblement | 1 | 17 | 19 |
+| nuisances (vitesse, images perdues, caméra, bruit léger, taille) | **0 à 2** | 13 à 21 | 5 à 18 |
+| **capture très bruitée (0,04 / 0,08)** | 1 / 0 | 5 / 1 | **84 / 98** |
+
+**Lecture.**
+- **La garantie tient sur les vraies données** : 1 % de fausses « fautes » sur les natifs
+  (≤ 5 % promis), et les nuisances ne sont presque jamais prises pour des fautes (0 à 2 %).
+- **Le coach sait se taire** : face à une vidéo très bruitée, il refuse de noter dans 84 à 98 %
+  des cas au lieu d'inventer un verdict.
+- **La détection reste le point faible** : à sévérité moyenne, seules l'hésitation (91 % signalée)
+  et le pouce (59 %) sont bien vus. Une faute de 45° sur l'index n'est signalée qu'une fois sur
+  trois. Le coach est prudent : il préfère « incertain » à une fausse accusation.
+- **22 % d'abstentions sur des natifs**, surtout à cause de la durée : beaucoup de vidéos Kaggle
+  ont moins de 6 images utiles, ou gardent la main visible longtemps avant/après le signe.
+  Piste : découper automatiquement la partie active du geste.
+
+Usage : `python scripts/evaluate_reliability.py --signs <signes> --emplacement [--scorer ens]`

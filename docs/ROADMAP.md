@@ -20,7 +20,7 @@ précédents sur le même banc d'essai. Un modèle n'est « meilleur » que s'il
 | 3 | **Encodeur de gestes** : Transformer spatio-temporel sur le graphe de la main, pré-entraîné en auto-supervisé (masquage de points / d'instants) | CPU (pas de GPU chez Lolo) | ✅ entraîné (60 signes, 21 371 gestes) ; ≈ v2, mieux sur l'orientation |
 | 4 | **« Manifold expert »** par signe : zone normale des signeurs, score = position dans cette zone | CPU | à faire |
 | 5 | **Feedback explicable** : soft-DTW vers un prototype appris + attribution par articulation et par instant | CPU/GPU | à faire |
-| 6 | **Fiabilité** : ensemble de modèles + prédiction conforme → le coach peut s'abstenir | CPU | à faire |
+| 6 | **Fiabilité** : ensemble de modèles + prédiction conforme → le coach peut s'abstenir | CPU | ✅ garantie vérifiée (1 % de fausses fautes) ; détection à améliorer |
 
 ## Le banc d'essai (phase 1), en une phrase
 On abîme volontairement de bons gestes d'une quantité connue (doigt plié de 30°, main tournée,

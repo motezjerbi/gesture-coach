@@ -23,12 +23,14 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - scripts/download_signs.py : télécharge depuis Kaggle seulement les fichiers de quelques signes
 - scripts/build_signs.py : construit data/processed/<signe>.npz pour plusieurs signes (--list, --signs, --top)
 - src/encoder.py : encodeur de gestes appris (phase 3) et scoreur hybride
+- src/reliability.py : verdict à fausse alarme garantie (prédiction conforme) et abstention
+- scripts/evaluate_reliability.py : mesure de la fiabilité sur plusieurs signes
 - scripts/train_encoder.py : pré-entraînement de l'encodeur (CPU)
 - scripts/coach_v2.py : note et conseils v2 pour une séquence du dataset ou votre vidéo
 - tests/ : tests automatiques (`python -m pytest -q`)
 
 ## Vers un modèle robuste
-Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA.md](docs/DATA.md). Encodeur : [docs/ENCODER.md](docs/ENCODER.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
+Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA.md](docs/DATA.md). Encodeur : [docs/ENCODER.md](docs/ENCODER.md). Fiabilité : [docs/RELIABILITY.md](docs/RELIABILITY.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Avancement
 - [x] 1-4 Environnement, Kaggle, données, inspection

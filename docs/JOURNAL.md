@@ -94,3 +94,8 @@
 - Banc : 10 gestes de test par signe, intervalles de confiance à 90 % (bootstrap sur les signes).
 - Encodeur reçu de Lolo ; chargement sécurisé (weights_only : le fichier ne peut pas exécuter de code).
 - Ensemble v2 + encodeur : meilleur total (fautes 66/160, nuisances 89/100) contre v2 64/86 et encodeur 64/81. Gain net démontré : orientation (9 → 14). Recul : geste trop petit (9 → 4). Détails : docs/ENCODER.md.
+
+## R&D phase 4 : fiabilité
+- Verdict conforme : faute si p ≤ 5 %, incertain si p ≤ 20 %, sinon conforme ; abstention si vidéo trop courte/longue ou trop bruitée (indice de zigzags des angles, règle conforme).
+- Sur 20 signes, 214 natifs mis de côté : 1 % de fausses fautes (garantie ≤ 5 %), nuisances 0-2 %, vidéos très bruitées refusées à 84-98 %. Détection à sévérité moyenne : hésitation 91 % signalée, pouce 59 %, autres 17-46 %. 22 % d'abstentions sur natifs (durée). Détails : docs/RELIABILITY.md.
+- can_judge : minimum abaissé de 10 à 6 images (12 % des vidéos réelles ont moins de 10 images).

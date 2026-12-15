@@ -32,6 +32,7 @@ class Scorer:
         d = np.array(self._train_badness())
         self.good, self.bad = np.percentile(d, 10), d.max()
         self.pop_std = d.std() + 1e-9
+        self.train_badness = d          # notes 'leave-one-out' des references (calibration)
         return self
 
     def score(self, seq):
