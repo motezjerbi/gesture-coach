@@ -280,3 +280,41 @@ banc : appliquer la faute dans la direction qui éloigne de la norme, et mesurer
 **3. Essai écarté** : ramener le prototype à la durée médiane des gestes (le médoïde de « who »
 fait 64 images pour une médiane de 20). Résultat mitigé (pouce 13 → 15, mais index 7 → 3) :
 non retenu.
+
+## Phase 2b : essais sur les vraies données (signes OK sur 20)
+
+Toutes les colonnes utilisent le banc corrigé (flexions « loin de la norme »).
+**A** = v2.1. **B** = A + prototype réparé + complétude recalibrée. **C** = B + emplacement du poignet.
+
+| dégradation | A | B | C | commentaire |
+|---|---|---|---|---|
+| flexion index | 8 | 4 | 3 | effet 1,20 → 0,6 σ |
+| flexion majeur | 6 | 3 | 3 | |
+| flexion pouce | 14 | 15 | 15 | |
+| rotation main | 11 | 9 | 10 | |
+| tremblement | 5 | 8 | 5 | |
+| geste trop petit | 7 | 4 | 6 | |
+| hésitation | 20 | 20 | 19 | |
+| inachevé | 0 (spearman 0,27) | 0 (0,46) | 0 (0,49) | la complétude réagit enfin, mais trop faiblement |
+| vitesse (nuisance) | 17 | 14 | 15 | |
+| images perdues (nuisance) | 17 | 14 | 16 | |
+| bruit capteur (nuisance) | 18 | 19 | 19 | |
+
+**Corrections retenues** (elles réparent de vrais défauts, même si le banc ne les récompense pas partout) :
+- *Prototype réparé.* Le médoïde de plusieurs signes faisait **186 à 196 images** pour des gestes
+  de ~20 (main restée visible avant ou après le signe) : le « geste moyen » était un geste étiré et
+  flou. Les références aberrantes (moins de 0,3× ou plus de 3× la durée médiane) sont maintenant
+  écartées, et le médoïde est choisi parmi les gestes de durée normale. `can_judge()` refuse aussi
+  les séquences trop longues.
+- *Complétude* : DTW à fin libre sans tolérance, sur la durée réelle du geste. Corrélation avec la
+  part coupée : 0,27 → 0,46 à 0,49.
+- *Emplacement* : le poignet par rapport aux épaules (`--emplacement`), dans le repère des épaules.
+  Utilisé par `coach_v2.py` quand `<signe>_loc.npz` existe.
+
+**Ce que ça nous apprend.** Chaque correction manuelle gagne d'un côté et perd de l'autre :
+les fautes de doigt baissent dès que la note de complétude, plus fine, ajoute sa propre variabilité
+à la note globale. Sur ces gestes courts, la variabilité naturelle entre signeurs est grande par
+rapport aux fautes, et une somme de notes faites à la main plafonne. Les écarts de ±3 signes entre
+colonnes sont aussi en partie du bruit (5 gestes de test par signe).
+→ C'est l'argument pour la **phase 3** : apprendre la représentation du geste (encodeur
+auto-supervisé sur beaucoup plus de données) plutôt que l'ajuster à la main.

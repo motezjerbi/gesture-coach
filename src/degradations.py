@@ -15,6 +15,23 @@ FINGER_CHAINS = {"pouce": [1, 2, 3, 4], "index": [5, 6, 7, 8], "majeur": [9, 10,
                  "annulaire": [13, 14, 15, 16], "auriculaire": [17, 18, 19, 20]}
 
 
+# ---------- sequences avec emplacement ----------
+# Une sequence peut avoir 22 points : les 21 de la main (poignet a l'origine) + un 22e point
+# (x, y, 0) = emplacement du poignet par rapport aux epaules. Les degradations qui ne
+# concernent que la forme de la main (flexion, rotation autour du poignet, taille, camera
+# penchee : l'emplacement est exprime dans le repere des epaules) laissent ce point intact.
+
+def _hand_only(fn):
+    def wrapped(seq, *a, **kw):
+        if seq.shape[1] == 21:
+            return fn(seq, *a, **kw)
+        out = seq.copy()
+        out[:, :21] = fn(seq[:, :21], *a, **kw)
+        return out
+    wrapped.__name__, wrapped.__doc__ = fn.__name__, fn.__doc__
+    return wrapped
+
+
 # ---------- outils geometriques ----------
 
 def _rodrigues(v, axis, theta):
@@ -60,6 +77,7 @@ def signed_bends(seq, finger):
     return np.stack(out, 1)
 
 
+@_hand_only
 def finger_flexion(seq, degrees, rng=None, finger="index", sign=None):
     """Plie un doigt de `degrees` en plus (reparti sur ses 3 articulations).
 
@@ -84,6 +102,7 @@ def finger_flexion(seq, degrees, rng=None, finger="index", sign=None):
     return out.astype(seq.dtype)
 
 
+@_hand_only
 def wrist_rotation(seq, degrees, rng=None, axis=(0, 1, 0)):
     """Main tournee (erreur d'orientation) autour du poignet. Par defaut : axe vertical."""
     return (seq @ rotation_matrix(axis, degrees).T).astype(seq.dtype)
@@ -96,7 +115,7 @@ def tremor(seq, amplitude, rng=None, freq_frames=6.0):
     rng = np.random.default_rng(rng)
     T = len(seq)
     t = np.arange(T)
-    phase = rng.uniform(0, 2 * np.pi, size=(21, 3))
+    phase = rng.uniform(0, 2 * np.pi, size=seq.shape[1:])
     direction = _unit(rng.normal(size=3))
     wobble = np.sin(2 * np.pi * t[:, None, None] / freq_frames + phase[None]) * 0.3
     common = np.sin(2 * np.pi * t / freq_frames)[:, None, None] * direction
@@ -131,11 +150,13 @@ def speed(seq, factor, rng=None):
     return _resample(seq, len(seq) / factor)
 
 
+@_hand_only
 def scale(seq, factor, rng=None):
     """Main plus grande ou plus petite (distance a la camera)."""
     return (seq * factor).astype(seq.dtype)
 
 
+@_hand_only
 def camera_roll(seq, degrees, rng=None):
     """Camera penchee : rotation dans le plan de l'image."""
     return wrist_rotation(seq, degrees, axis=(0, 0, 1))

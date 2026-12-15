@@ -13,8 +13,14 @@ from src.preprocessing import normalize
 
 
 def canonical(seq):
-    """Meme normalisation que le pretraitement (poignet a l'origine, taille 1)."""
-    return normalize(np.asarray(seq, dtype=np.float32), "right_hand")
+    """Meme normalisation que le pretraitement (poignet a l'origine, taille 1).
+    Un eventuel 22e point (emplacement) est garde tel quel."""
+    seq = np.asarray(seq, dtype=np.float32)
+    if seq.shape[1] == 21:
+        return normalize(seq, "right_hand")
+    out = seq.copy()
+    out[:, :21] = normalize(seq[:, :21], "right_hand")
+    return out
 
 
 class Scorer:

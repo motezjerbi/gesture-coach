@@ -9,7 +9,7 @@ SEQ = wave(T=30, rng=1)
 
 def test_angles_insensibles_a_la_camera_et_a_la_taille():
     f = hand_features(SEQ)
-    assert f.shape == (30, len(FEATURE_NAMES))
+    assert f.shape == (30, len(FEATURE_NAMES) - 2)      # sans emplacement : 22 angles
     assert np.allclose(hand_features(dg.camera_roll(SEQ, 30)), f, atol=1e-4)
     assert np.allclose(hand_features(dg.scale(SEQ, 1.7)), f, atol=1e-4)
 

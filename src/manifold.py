@@ -67,6 +67,9 @@ class ManifoldScorer(Scorer):
         need = max(min_frames, int(min_frac * self.median_len))
         if len(seq) < need:
             return False, f"sequence trop courte : {len(seq)} images, il en faut au moins {need}"
+        if len(seq) > 3 * self.median_len:
+            return False, (f"sequence trop longue : {len(seq)} images pour un geste de ~{self.median_len:.0f} ; "
+                           "coupez la video autour du signe")
         return True, ""
 
     def _feat(self, seq):
@@ -77,6 +80,13 @@ class ManifoldScorer(Scorer):
 
     def _fit(self):
         self.median_len = float(np.median([len(v) for v in self.refs.values()]))
+        # references aberrantes ecartees : trop courtes (detection ratee) ou beaucoup trop
+        # longues (main restee visible avant/apres le signe). Sur les donnees reelles, certains
+        # 'gestes' font 190 images pour une mediane de 20 : ils deformaient tout le prototype.
+        lo, hi = 0.3 * self.median_len, 3 * self.median_len
+        n0 = len(self.refs)
+        self.refs = {k: v for k, v in self.refs.items() if lo <= len(v) <= hi}
+        self.n_excluded = n0 - len(self.refs)
         raw = [hand_features(v) for v in self.refs.values()]
         # les doigts sont en moyenne un peu plies vers la paume : cela fixe le signe
         self.flex_sign = 1.0 if np.median(np.concatenate([r[:, :15] for r in raw])) >= 0 else -1.0
@@ -86,7 +96,12 @@ class ManifoldScorer(Scorer):
         for a in range(K):
             for b in range(a + 1, K):
                 M[a, b] = M[b, a] = align(_euclid_cost(feats[a], feats[b]))[0]
-        proto = feats[int(M.sum(1).argmin())].astype(np.float64)
+        # medoide choisi parmi les gestes de duree proche de la mediane : la DTW 'moyenne le long
+        # du chemin' favorise sinon les sequences tres longues, et le prototype en herite
+        lens = np.array([len(f) for f in feats])
+        ok = (lens >= 0.67 * self.median_len) & (lens <= 1.5 * self.median_len)
+        cand = np.where(ok)[0] if ok.any() else np.arange(K)
+        proto = feats[int(cand[M[np.ix_(cand, cand)].sum(1).argmin()])].astype(np.float64)
         euclid = lambda x, p: align(_euclid_cost(x, p))
         for _ in range(self.dba_iters):
             A = np.stack([_project(f, proto, euclid) for f in feats])
@@ -127,9 +142,8 @@ class ManifoldScorer(Scorer):
         # moyenne sur les 21 angles et dilue un seul doigt mal place ; ici, il ressort.
         i, j = np.array(path).T
         local = np.sqrt((((f[i] - mu[j]) / sd[j]) ** 2).mean(0)).max()
-        # le geste est d'abord remis a la duree du prototype (une vitesse globale differente
-        # n'est pas une faute), puis on cherche quelle part du prototype il couvre
-        cost = _z_cost(_resample(f, len(mu)), mu, sd)
+        # quelle part du prototype le geste couvre-t-il ? (DTW a fin libre, puis a debut libre)
+        cost = _z_cost(f, mu, sd)
         skipped = (1 - open_end_coverage(cost)) + (1 - open_end_coverage(cost[::-1, ::-1]))
         return np.array([np.sqrt(d),                                  # forme (sigma RMS)
                          local,                                       # faute locale (pire angle)
@@ -184,6 +198,10 @@ class ManifoldScorer(Scorer):
                 sens = "trop plie" if zk > 0 else "pas assez plie"
             elif "ecart" in name:
                 sens = "doigts trop ecartes" if zk > 0 else "doigts trop serres"
+            elif name == "emplacement horizontal":
+                sens = "main trop vers l'exterieur" if zk > 0 else "main trop vers le centre du corps"
+            elif name == "emplacement vertical":
+                sens = "main trop basse" if zk > 0 else "main trop haute"
             elif "rotation" in name:
                 sens = "main trop tournee d'un cote" if zk > 0 else "main trop tournee de l'autre cote"
             else:

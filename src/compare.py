@@ -37,7 +37,7 @@ def align(cost):
     return D[n, m] / len(path), path
 
 
-def open_end_coverage(cost, tol=0.05):
+def open_end_coverage(cost, tol=0.0):
     """DTW a fin libre : quelle part de la sequence 2 (le prototype) la sequence 1
     couvre-t-elle vraiment ? Le cout de chaque fin possible j est normalise par (n + j)
     pour ne pas favoriser les fins precoces. Parmi les fins presque aussi bonnes que la

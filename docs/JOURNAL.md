@@ -78,3 +78,7 @@
 - Geste inachevé : la forme de la main bouge très peu pendant ces signes (0,03 à 0,13 σ par image). Le déroulé du geste est surtout dans l'emplacement et le trajet de la main, que le prétraitement jetait (poignet à l'origine). Ajout de load_hand_and_location() : poignet par rapport au milieu des épaules, en largeurs d'épaules ; build_signs.py écrit aussi <signe>_loc.npz. Tests sur parquets factices.
 - Petites fautes : non-monotonie en partie normale (un geste un peu sous la moyenne s'en rapproche d'abord). Le banc sera corrigé.
 - Essai écarté : prototype à la durée médiane (résultat mitigé).
+- Données v2 reçues (emplacement connu à 100 %). Emplacement intégré au modèle comme 22e point (x, y du poignet / épaules) : les dégradations de forme de la main ne le touchent pas, les dégradations temporelles si.
+- Bug trouvé : prototypes de 186 à 196 images pour des gestes de ~20 (médoïde mal choisi). Corrigé : références aberrantes écartées, médoïde parmi les durées normales.
+- Complétude recalibrée : corrélation avec la part coupée 0,27 → 0,49, mais toujours 0/20 au verdict. Les fautes de doigt reculent (index 8 → 3-4 signes). Essai « max » au lieu de « somme » pour combiner les notes : moins bon, écarté.
+- Bilan : les réglages manuels plafonnent ; tableau comparatif A/B/C dans docs/BENCHMARK.md. Prochaine étape proposée : encodeur appris (phase 3).

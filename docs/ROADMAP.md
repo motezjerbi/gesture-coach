@@ -16,7 +16,7 @@ précédents sur le même banc d'essai. Un modèle n'est « meilleur » que s'il
 | 1 | **Banc de dégradations contrôlées** + interface commune des scoreurs + bases DTW | CPU | ✅ code, ⏳ résultats sur vraies données |
 | 1b | **Scoreur v2 « zone normale »** : angles d'articulation, prototype DBA + bande normale, forme / rythme / complétude / amplitude, conseils expliqués | CPU | ✅ code, ⏳ résultats sur vraies données |
 | 2 | Données à grande échelle : 20 signes (1 124 gestes), banc multi-signes, v2.1 (faute locale, orientation) | CPU, machine de Lolo | ✅ banc v2 et v2.1 ; ⏳ complétude, petites fautes |
-| 2b | **Emplacement et mouvement** : position du poignet par rapport aux épaules (pose MediaPipe), ajoutée au modèle ; banc corrigé (fautes orientées « loin de la norme ») | CPU, machine de Lolo | ⏳ extraction prête |
+| 2b | **Emplacement et mouvement** : position du poignet par rapport aux épaules (pose MediaPipe), ajoutée au modèle ; banc corrigé (fautes orientées « loin de la norme ») | CPU, machine de Lolo | ✅ intégré ; complétude améliorée mais insuffisante → phase 3 |
 | 3 | **Encodeur de gestes** : Transformer spatio-temporel sur le graphe de la main, pré-entraîné en auto-supervisé (masquage de points / d'instants) | GPU (Colab/Kaggle ou local) | à faire |
 | 4 | **« Manifold expert »** par signe : zone normale des signeurs, score = position dans cette zone | CPU | à faire |
 | 5 | **Feedback explicable** : soft-DTW vers un prototype appris + attribution par articulation et par instant | CPU/GPU | à faire |

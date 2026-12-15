@@ -4,7 +4,7 @@ Pourquoi des angles ? Un angle d'articulation ne change pas quand la camera tour
 quand la main est plus grande ou plus loin, mais il change beaucoup quand un doigt
 se plie. C'est exactement ce que doit voir un coach.
 
-Caracteristiques (22 au total) :
+Caracteristiques (22, ou 24 avec l'emplacement) :
   - 15 flexions : 3 articulations x 5 doigts. Angle SIGNE entre deux os consecutifs,
     mesure autour de l'axe lateral du doigt : il ne melange pas la flexion avec
     l'ecartement. Le sens 'plie vers la paume' est fixe par le scoreur a partir des
@@ -13,7 +13,9 @@ Caracteristiques (22 au total) :
   - 3 orientations : la direction de la camera vue depuis la main (composantes de
     l'axe z dans le repere de la main : axe du majeur, axe lateral, normale de la paume).
     Une camera penchee (rotation autour de son propre axe) ne change pas cette direction,
-    alors qu'une main tournee (vers la gauche/droite, vers l'avant/arriere) la change.
+    alors qu'une main tournee (vers la gauche/droite, vers l'avant/arriere) la change ;
+  - 2 emplacements (si la sequence a un 22e point) : position du poignet par rapport aux
+    epaules. Au fil du temps, ils decrivent aussi le TRAJET de la main (le mouvement).
 """
 import numpy as np
 from src.degradations import FINGER_CHAINS, signed_bends
@@ -32,7 +34,8 @@ def _angle(u, v):
 
 FEATURE_NAMES = ([f"{f} : flexion {j}" for f in FINGERS for j in JOINT_NAMES]
                  + [f"ecart {a}-{b}" for a, b in zip(FINGERS, FINGERS[1:])]
-                 + ["inclinaison paume", "inclinaison majeur", "rotation laterale"])
+                 + ["inclinaison paume", "inclinaison majeur", "rotation laterale"]
+                 + ["emplacement horizontal", "emplacement vertical"])   # si 22 points
 # indices des caracteristiques par doigt (pour regrouper les conseils)
 FINGER_OF = {i: FINGERS[i // 3] for i in range(15)}
 
@@ -60,4 +63,6 @@ def hand_features(seq, smooth=3):
     out.append(np.arcsin(np.clip(axis[:, 2], -1, 1)))
     lateral = _unit(np.cross(normal, axis))
     out.append(np.arcsin(np.clip(lateral[:, 2], -1, 1)))
+    if seq.shape[1] == 22:                      # emplacement du poignet (repere des epaules)
+        out += [seq[:, 21, 0], seq[:, 21, 1]]
     return np.stack(out, 1).astype(np.float32)
