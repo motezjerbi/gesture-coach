@@ -74,3 +74,39 @@ Pertes finales : reconstruction 0,151, contrastif 0,033 (la courbe est plate dè
   (ensemble), ce qui était aussi prévu pour la fiabilité.
 - Limite du banc : 5 gestes de test par signe, donc un écart de 1 à 3 signes peut être du bruit.
   Il faut des intervalles de confiance.
+
+## Banc fiabilisé et ensemble v2 + encodeur
+Le banc utilise maintenant **10 gestes de test par signe** (au lieu de 5) et donne un
+**intervalle de confiance à 90 %** (bootstrap sur les 20 signes). Si deux intervalles se
+chevauchent largement, le banc ne départage pas les deux modèles.
+
+**Ensemble** (`EnsembleScorer`) : les 5 notes de la v2 (angles lisibles) + la forme et la faute
+locale vues par l'encodeur. Un geste doit être normal pour les deux.
+
+Signes OK sur 20 [IC 90 %], mêmes données, 20 signes jamais vus par l'encodeur :
+
+| dégradation | v2 | encodeur | ensemble |
+|---|---|---|---|
+| flexion index | 3 [1-6] | 3 [1-6] | **5 [2-8]** |
+| flexion majeur | 3 [1-6] | 1 [0-3] | 2 [0-4] |
+| flexion pouce | 17 [14-19] | 16 [13-19] | **18 [16-20]** |
+| rotation main | 9 [5-13] | **15 [12-18]** | 14 [10-17] |
+| tremblement | 4 [1-7] | 1 [0-3] | 4 [1-7] |
+| geste trop petit | **9 [5-13]** | **9 [5-13]** | 4 [1-7] |
+| hésitation | 19 [17-20] | 19 [17-20] | 19 [17-20] |
+| inachevé | 0 | 0 | 0 |
+| **total fautes (sur 160)** | 64 | 64 | **66** |
+| vitesse (nuisance) | 11 [7-15] | 8 [5-12] | **14 [10-17]** |
+| images perdues | 16 [13-19] | 13 [10-16] | **17 [14-19]** |
+| bruit capteur | 19 [17-20] | 20 [20-20] | 19 [17-20] |
+| échelle / caméra penchée | 20 / 20 | 20 / 20 | 20 / 20 |
+| **total nuisances (sur 100)** | 86 | 81 | **89** |
+
+**Lecture honnête.**
+- Le seul gain net, au-delà du hasard, est **l'orientation de la main** grâce à l'encodeur
+  (9 → 14-15, intervalles qui se chevauchent à peine).
+- L'**ensemble** est le modèle le plus **équilibré** : le meilleur total sur les fautes et sur les
+  nuisances, sans point faible majeur, sauf le **geste trop petit**, qui recule (9 → 4) : la forme
+  apprise compte deux fois, et elle dilue la note d'amplitude.
+- Les autres écarts sont dans les intervalles de confiance : ils ne sont pas démontrés.
+- Points durs communs : **doigts index/majeur** et **geste inachevé**.
