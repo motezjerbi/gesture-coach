@@ -123,3 +123,7 @@
 - Dessin trompeur : il montrait toute la vidéo (préparation comprise), pas les images jugées. Corrigé : images jugées, alignées dans le temps avec le natif, à la même taille. Pas de main en miroir (pouces du même côté).
 - Vrai problème trouvé : format de la vidéo. Natifs Kaggle en portrait (rapport ~0,75), vidéo perso souvent en paysage : main écrasée en largeur, bons gestes classés « faute » 21 % au lieu de 3 %. Correctif dans src/video.py (x et z ramenés au format des natifs).
 - Découpage : trois réglages comparés, aucun meilleur partout ; réglage actuel conservé (détails : docs/RELIABILITY.md).
+
+## Vidéo de Lolo analysée image par image
+- Pas de miroir, forme de main typique. Cause du « geste incomplet » : ~4 allers-retours en 3,6 s contre ~0,7 s chez les natifs ; le découpage gardait la fenêtre la plus courte (un demi-mouvement).
+- Correctif : parmi les fenêtres presque aussi bonnes (à 20 % près), la plus longue. Vidéo de Lolo : conforme (p = 0,45), « incomplet » 0. Fausses alarmes sur longues vidéos 23 → 15 %. Détails : docs/RELIABILITY.md.

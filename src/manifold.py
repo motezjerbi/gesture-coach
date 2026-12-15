@@ -59,7 +59,8 @@ class ManifoldScorer(Scorer):
     WINDOW_RATIOS = (0.75, 1.0, 1.25, 1.5)     # tailles de fenetre essayees (x duree mediane)
     WINDOW_ABOVE = 2.0                          # on ne cherche une fenetre qu'au-dela de 2x la duree type
     WINDOW_METHOD = "fenetres"                  # ou "sous_sequence" : passage qui couvre tout le prototype
-    WINDOW_TOL = 0.0                            # parmi les fenetres a +TOL du meilleur cout : la plus longue
+    WINDOW_TOL = 0.2                            # parmi les fenetres a +20 % du meilleur cout : la plus longue
+                                                # (sinon la plus courte gagne : un seul demi-mouvement juge)
 
     def __init__(self, dba_iters=3, trim=True):
         self.dba_iters = dba_iters
@@ -255,7 +256,8 @@ class ManifoldScorer(Scorer):
         cz = self.components_z(seq)
         msgs = {"rythme": "hesitation : arret au milieu du geste",
                 "completude": "geste incomplet (une partie du mouvement manque)",
-                "amplitude": "amplitude du mouvement differente de la normale"}
+                "amplitude": ("mouvement plus ample que chez les natifs" if self._amp(f) > self.amp_ref
+                              else "mouvement moins ample que chez les natifs")}
         tips += [f"{msgs[k]} ({cz[k]:.1f} sigma)" for k in msgs if cz[k] > 2]
         return tips
 

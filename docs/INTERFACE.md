@@ -42,6 +42,11 @@ On peut aussi déposer un fichier `.parquet` déjà extrait.
 
 ![Onglet vidéo](img/interface_video.png)
 
+## Bien filmer
+- Un seul « bye » court, comme les natifs (environ 1 seconde, 1 ou 2 allers-retours).
+- Téléphone posé et immobile, haut du corps visible (épaules), main à hauteur d'épaule.
+- Portrait ou paysage, peu importe.
+
 ## Lire le résultat
 - **Verdict** : ✅ conforme · 🟡 incertain (refaites le geste) · ❌ faute probable · ⚪ pas de note
   (vidéo trop courte, trop longue ou trop bruitée : le coach préfère se taire).

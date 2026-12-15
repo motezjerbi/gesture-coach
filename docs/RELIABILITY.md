@@ -134,3 +134,30 @@ incomplet » au-dessus de 2 dans 12 % des cas ; sous-séquence → « incomplet 
 Aucun réglage n'est meilleur partout : le second réduit les fausses alarmes mais rate davantage
 de fautes (index 42 → 27 %), le troisième gagne sur l'hésitation et perd un peu ailleurs. On garde le réglage actuel ; les
 paramètres sont exposés (`WINDOW_RATIOS`, `WINDOW_ABOVE`, `WINDOW_TOL`).
+
+## Cas réel : la vidéo « bye » de Lolo (analyse image par image)
+- Vidéo portrait 720×1280, 109 images (3,6 s) ; main détectée sur 107. Main droite bien reconnue
+  (la version miroir est jugée bien pire : p = 0,02). Forme de la main très typique (−0,3).
+- La main bouge tout le temps : **~4 allers-retours en 3,6 s**, alors qu'un « bye » de natif dure
+  ~20 images (0,7 s). Le découpage gardait la fenêtre au coût moyen le plus bas : la plus courte
+  (15 images, un demi-mouvement) → « geste incomplet » 2,5 et « ampleur » 2,8.
+- Preuve : n'importe quel passage de 25 à 47 images de la vidéo est jugé conforme
+  (p = 0,43 à 0,68, « incomplet » à 0).
+
+**Correctif** (`WINDOW_TOL = 0.2`) : parmi les fenêtres dont le coût est à moins de 20 % du
+meilleur, on garde **la plus longue**. Mesuré sur 20 signes :
+
+| cas | avant : faute / f+i % | après |
+|---|---|---|
+| natifs | 3 / 20 | 4 / 20 |
+| bon geste ralenti + pauses | 5 / 23 | 4 / 15 |
+| bon geste répété 3 fois, ralenti + pauses | 3 / 19 (« incomplet » > 2 : 12 %) | 3 / 10 (6 %) |
+| index 45° ralenti + pauses | 12 / 42 | 9 / 31 |
+| hésitation ralentie + pauses | 20 / 46 | 31 / 52 |
+| inachevé ralenti + pauses | 7 / 28 | 6 / 21 |
+
+Moins de fausses alarmes sur les longues vidéos perso, hésitation mieux vue, un peu moins de
+détection sur l'index et l'inachevé. Vidéo de Lolo : conforme, p = 0,45, « incomplet » 0 ; reste
+un mouvement plus ample que chez les natifs (2,1) et une main un peu haute (1,5 à 1,8).
+Autre réglage testé (fenêtres de 1 à 2× la durée type) : résultats proches, natifs à 4,2 %.
+Le conseil « ampleur » dit maintenant dans quel sens (plus ou moins ample).

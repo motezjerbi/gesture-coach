@@ -176,7 +176,7 @@ def bar_figure(values, title, threshold=2.0):
 # ---- conseils lisibles ----
 _ACCENTS = [("plie", "plié"), ("debut", "début"), ("ecart", "écart"), ("ecartes", "écartés"),
             ("serres", "serrés"), ("incline", "incliné"), ("tournee", "tournée"), ("hesitation", "hésitation"),
-            ("arret", "arrêt"), ("differente", "différente"), ("normale", "normale"), ("laterale", "latérale"),
+            ("arret", "arrêt"), ("differente", "différente"), ("chez", "chez"), ("normale", "normale"), ("laterale", "latérale"),
             ("exterieur", "extérieur")]
 SEUIL = 2.0      # au-dela de 2 ecarts-types : inhabituel
 
