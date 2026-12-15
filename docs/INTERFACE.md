@@ -1,0 +1,61 @@
+# Interface de test (dans le navigateur)
+
+Pas besoin de taper des commandes pour tester le coach : une seule commande ouvre une page web
+locale (rien n'est envoyé sur Internet, tout tourne sur votre PC).
+
+## Lancer
+Dans le terminal Ubuntu (WSL), une commande à la fois :
+```
+cd /mnt/c/Users/user/gesture-coach
+```
+```
+source ~/gc-venv/bin/activate
+```
+```
+git pull origin claude/project-thread-qdpawd
+```
+```
+pip install -r requirements.txt
+```
+```
+streamlit run app.py
+```
+Puis ouvrez **http://localhost:8501** dans votre navigateur Windows (Chrome, Edge…).
+Pour arrêter : revenez dans le terminal et appuyez sur `Ctrl + C`.
+
+La première fois qu'on choisit un signe, le coach se construit (~30 s). Ensuite c'est immédiat.
+
+## Ce qu'on peut faire
+**Barre de gauche** : choisir le signe (les 20 signes de `data/processed`).
+
+**Onglet « Tester avec un geste de natif »** : des gestes de signeurs natifs que le coach n'a
+jamais vus. On peut en abîmer un volontairement (index trop plié, hésitation, main tournée…)
+et régler l'intensité, puis cliquer sur **Juger ce geste**. C'est la façon la plus simple de
+voir le coach réagir (ou de le prendre en défaut).
+
+![Onglet natif](img/interface_natif.png)
+
+**Onglet « Ma vidéo »** : déposer une vidéo où vous faites le signe (téléphone ou webcam).
+Conseils : main **et épaules** visibles, bonne lumière, un seul signe par vidéo, quelques
+secondes. Le coach détecte la main et les épaules image par image, puis juge.
+On peut aussi déposer un fichier `.parquet` déjà extrait.
+
+![Onglet vidéo](img/interface_video.png)
+
+## Lire le résultat
+- **Verdict** : ✅ conforme · 🟡 incertain (refaites le geste) · ❌ faute probable · ⚪ pas de note
+  (vidéo trop courte, trop longue ou trop bruitée : le coach préfère se taire).
+- **Plus typique que X % des natifs** : 50 % = un natif moyen. Sous 20 %, le coach doute ;
+  sous 5 %, il signale une faute. Un bon geste n'est classé « faute » qu'au plus 5 fois sur 100.
+- **Conseils** : ce qui s'écarte le plus de la normale, où et quand (début, milieu, fin).
+- **Chaque doigt** et **les 5 aspects du geste** : 0 = typique, au-delà de 2 (ligne pointillée)
+  = inhabituel.
+- **Dessin** : votre main (rouge) et le natif le plus proche (bleu) au début, au milieu et à la fin.
+
+## Si ça bloque
+- `libEGL.so.1: cannot open shared object file` en analysant une vidéo :
+  `sudo apt install -y libegl1 libgles2` puis relancer.
+- `streamlit: command not found` : le venv n'est pas activé (`source ~/gc-venv/bin/activate`).
+- La page ne s'ouvre pas : vérifier que le terminal affiche `Local URL: http://localhost:8501`.
+- « Épaules non détectées » : reculez pour que le haut du corps soit dans l'image ; sinon le
+  coach juge seulement la forme de la main.

@@ -2,6 +2,12 @@
 
 Compare des gestes de la main (signe ASL bye) à un geste de référence, avec MediaPipe + DTW.
 
+## Tester le coach (le plus simple)
+```
+streamlit run app.py
+```
+puis ouvrir http://localhost:8501 dans le navigateur. Guide pas à pas : [docs/INTERFACE.md](docs/INTERFACE.md).
+
 ## Pipeline
 vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert → score + conseils
 
@@ -27,6 +33,8 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - scripts/evaluate_reliability.py : mesure de la fiabilité sur plusieurs signes
 - scripts/train_encoder.py : pré-entraînement de l'encodeur (CPU)
 - scripts/coach_v2.py : note et conseils v2 pour une séquence du dataset ou votre vidéo
+- app.py + src/app_logic.py : interface dans le navigateur (Streamlit)
+- src/video.py : vidéo → points MediaPipe (main + épaules)
 - tests/ : tests automatiques (`python -m pytest -q`)
 
 ## Vers un modèle robuste
@@ -47,6 +55,7 @@ Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA
 - [x] R&D phase 3 : encodeur appris + ensemble
 - [x] R&D phase 4 : coach fiable (verdict garanti, abstention, découpage)
 - [x] Précision des doigts : scoreur v3 (index/majeur/pouce mieux vus, garantie conservée)
+- [x] Interface de test dans le navigateur (natifs abîmés + votre vidéo)
 - [ ] Démo finale sur votre propre vidéo
 
 ## Reprendre le travail (WSL)

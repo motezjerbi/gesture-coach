@@ -109,3 +109,7 @@
 - v3 : courbure totale de chaque doigt + chaque écart jugé à sa propre échelle chez les natifs. AUC index 0,63 → 0,66, majeur 0,63 → 0,65, pouce 0,82 → 0,88 (gains significatifs, IC 90 %) ; légère baisse hésitation / geste trop petit (−0,02).
 - À 90° : index signalé 62 → 77 %, majeur 60 → 71 %, pouce 91 → 99,5 %. Natifs : 3 % de fausses fautes (garantie ≤ 5 %).
 - Écartés : bande robuste (pas mieux), une zone par variante du signe (pas significatif, calcul ×2). Détails : docs/FINGERS.md.
+
+## Interface de test
+- Demande de Lolo : tester sans la console. app.py (Streamlit) : choix du signe, gestes de natifs jamais vus (abîmables : faute + intensité), dépôt d'une vidéo perso ; verdict fiable, conseils, barres par doigt et par aspect, dessin de la main vs un natif proche.
+- src/video.py : la vidéo perso est lue avec MediaPipe main + pose (épaules), pour que l'emplacement compte aussi ; scripts/video_to_landmarks.py l'utilise. Testé de bout en bout dans un navigateur automatisé. Guide : docs/INTERFACE.md.

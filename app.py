@@ -1,0 +1,111 @@
+"""Interface du Gesture Coach, dans le navigateur.
+
+Lancer (depuis le dossier du projet, venv active) :
+    streamlit run app.py
+puis ouvrir http://localhost:8501 dans le navigateur Windows.
+"""
+import pathlib, sys, tempfile
+ROOT = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+import numpy as np
+import streamlit as st
+from src import app_logic as al
+
+st.set_page_config(page_title="Gesture Coach", page_icon="🤟", layout="wide")
+
+
+@st.cache_resource(show_spinner=False)
+def get_coach(sign, use_loc):
+    return al.build_coach(sign, use_loc)
+
+
+def show_result(res, seq, pack):
+    st.subheader(res["titre"])
+    getattr(st, res["niveau"])(res["texte"])
+    if res["statut"] == "abstention":
+        for r in res["raisons"]:
+            st.write("• " + r)
+        return
+    c1, c2 = st.columns(2)
+    c1.metric("Plus typique que", f"{100 * res['natifs_plus_loin']:.0f} % des natifs",
+              help="Comparé aux signeurs natifs : 50 % = un natif moyen. En dessous de 20 % le coach "
+                   "a un doute, en dessous de 5 % il signale une faute.")
+    c2.metric("p-valeur", f"{res['p']:.2f}", help="Faute si ≤ 0,05 ; incertain si ≤ 0,20 ; sinon conforme.")
+    st.markdown("**Points à surveiller**" if res["statut"] == "conforme" else "**Conseils**")
+    if res["conseils"]:
+        for t in res["conseils"]:
+            st.write("• " + t)
+    else:
+        st.write("Rien de particulier à corriger.")
+    a, b = st.columns(2)
+    a.pyplot(al.bar_figure({n.capitalize(): v for n, v in res["doigts"].items()}, "Chaque doigt"))
+    b.pyplot(al.bar_figure(res["composantes"], "Les 5 aspects du geste"))
+    st.markdown("**Votre main comparée à un natif proche**")
+    st.pyplot(al.hand_figure(seq, al.nearest_native(pack["coach"], seq)))
+
+
+# ---------------- barre de gauche ----------------
+st.sidebar.title("🤟 Gesture Coach")
+signs = al.list_signs()
+if not signs:
+    st.error("Aucun signe trouvé dans data/processed/. Lancez d'abord scripts/build_signs.py (voir README).")
+    st.stop()
+sign = st.sidebar.selectbox("Signe à travailler", signs, index=signs.index("bye") if "bye" in signs else 0)
+use_loc = st.sidebar.checkbox("Tenir compte de la position de la main par rapport au corps", value=True)
+with st.spinner(f"Construction du coach pour « {sign} » (une seule fois, ~30 s)…"):
+    pack = get_coach(sign, use_loc)
+st.sidebar.success(f"Coach prêt : {pack['n_refs']} gestes de natifs appris.")
+st.sidebar.caption("Verdict : ✅ conforme · 🟡 incertain · ❌ faute probable · ⚪ pas de note "
+                   "(vidéo trop courte, trop longue ou trop bruitée).")
+
+st.title(f"Coach pour le signe « {sign} »")
+tab1, tab2 = st.tabs(["🧪 Tester avec un geste de natif", "🎥 Ma vidéo"])
+
+# ---------------- onglet 1 : natif, eventuellement abime ----------------
+with tab1:
+    st.write("Ces gestes de signeurs natifs n'ont **pas** servi à construire le coach. "
+             "Vous pouvez en abîmer un volontairement pour voir si le coach repère la faute.")
+    keys = list(pack["demo"])
+    c1, c2, c3 = st.columns(3)
+    k = c1.selectbox("Geste de natif", keys, format_func=lambda x: f"natif n°{keys.index(x) + 1}")
+    fault = c2.selectbox("Faute à ajouter", ["aucune"] + list(al.FAULTS),
+                         format_func=lambda x: "Aucune (geste intact)" if x == "aucune" else al.FAULTS[x])
+    seq = pack["demo"][k]
+    if fault != "aucune":
+        sevs, unit = al.severities(fault)
+        sev = c3.select_slider(f"Intensité ({unit})", options=sevs, value=sevs[-2] if len(sevs) > 1 else sevs[0])
+        seq = al.degrade(seq, fault, sev, pack["coach"].scorer.refs, rng=keys.index(k))
+    if st.button("Juger ce geste", type="primary", key="b1"):
+        show_result(al.judge(pack["coach"], seq), seq, pack)
+
+# ---------------- onglet 2 : video perso ----------------
+with tab2:
+    st.write("Filmez-vous en faisant le signe (téléphone ou webcam), **main et épaules visibles**, "
+             "bonne lumière, un seul signe par vidéo. Puis déposez le fichier ici.")
+    up = st.file_uploader("Vidéo (mp4, mov, avi, webm) ou points déjà extraits (.parquet)",
+                          type=["mp4", "mov", "avi", "webm", "mkv", "parquet"])
+    if up is not None and st.button("Analyser ma vidéo", type="primary", key="b2"):
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        path = tmp / up.name
+        path.write_bytes(up.getvalue())
+        if path.suffix.lower() != ".parquet":
+            try:
+                from src.video import video_to_dataframe
+            except ImportError:
+                st.error("MediaPipe n'est pas installé : `pip install mediapipe opencv-python`")
+                st.stop()
+            bar = st.progress(0.0, text="Détection de la main image par image…")
+            df, n, with_hand = video_to_dataframe(path, progress=lambda f: bar.progress(f))
+            bar.empty()
+            st.caption(f"{n} images lues, main détectée sur {with_hand}.")
+            if with_hand == 0:
+                st.error("Aucune main détectée. Vérifiez la lumière et que la main est entière dans l'image.")
+                st.stop()
+            path = path.with_suffix(".parquet")
+            df.to_parquet(path)
+        seq, has_loc = al.seq_from_parquet(path, use_loc=pack["loc"])
+        coach_pack = pack
+        if pack["loc"] and not has_loc:
+            st.warning("Épaules non détectées : le coach juge seulement la forme de la main.")
+            coach_pack = get_coach(sign, False)
+        show_result(al.judge(coach_pack["coach"], seq), seq, coach_pack)
