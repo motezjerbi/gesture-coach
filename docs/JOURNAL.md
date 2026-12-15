@@ -66,3 +66,8 @@
 - Téléchargement fichier par fichier refusé par Kaggle (1 163 échecs, puis blocage 429 temporaire). Correctif : download_signs.py envoie une requête à la fois, fait une pause et s'arrête au premier refus.
 - Solution retenue : archive complète téléchargée en une requête (13 Go, /mnt/c/Users/user/kaggle_asl), puis extraction des 20 signes visés seulement (option --zip, sans réseau).
 - 20 signes prêts : 1 124 séquences, ~20 personnes par signe, durée médiane 16 à 24 images. Détail dans docs/DATA.md.
+
+## R&D phase 2 : banc sur 20 signes
+- v2 vs expert unique : la v2 voit les fautes que l'ancien score ne voit jamais (flexions, tremblement, geste trop petit, hésitation : 0/20 avant ; hésitation 20/20 avec la v2) et ignore la caméra penchée (20/20 contre 1/20).
+- Limites : effets souvent < 1 σ (fautes de doigt diluées dans la moyenne des 21 angles), orientation mal vue (1/20), geste inachevé jamais détecté (0/20).
+- v2.1 : composante « faute locale » (pire angle) et orientation complète vue depuis la main (ajout de « rotation latérale »), toujours insensible à la caméra penchée. Détails : docs/BENCHMARK.md.

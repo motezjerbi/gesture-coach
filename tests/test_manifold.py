@@ -45,3 +45,10 @@ def test_garde_fou_sequence_trop_courte():
     assert s.can_judge(SEQ)[0]
     ok, why = s.can_judge(SEQ[:5])
     assert not ok and "trop courte" in why
+
+
+def test_orientation_main_vue_mais_pas_camera():
+    f0 = hand_features(SEQ)
+    k = FEATURE_NAMES.index("rotation laterale")
+    assert np.abs(hand_features(dg.wrist_rotation(SEQ, 30))[:, k] - f0[:, k]).mean() > np.radians(10)
+    assert np.allclose(hand_features(dg.camera_roll(SEQ, 30))[:, k], f0[:, k], atol=1e-4)

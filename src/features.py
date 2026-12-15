@@ -4,15 +4,16 @@ Pourquoi des angles ? Un angle d'articulation ne change pas quand la camera tour
 quand la main est plus grande ou plus loin, mais il change beaucoup quand un doigt
 se plie. C'est exactement ce que doit voir un coach.
 
-Caracteristiques (21 au total) :
+Caracteristiques (22 au total) :
   - 15 flexions : 3 articulations x 5 doigts. Angle SIGNE entre deux os consecutifs,
     mesure autour de l'axe lateral du doigt : il ne melange pas la flexion avec
     l'ecartement. Le sens 'plie vers la paume' est fixe par le scoreur a partir des
     donnees (les doigts sont naturellement un peu plies vers la paume) ;
   - 4 ecartements : angle entre deux doigts voisins, dans le plan de la paume ;
-  - 2 orientations : inclinaison de la paume et du majeur vers la camera.
-    Elles utilisent seulement la composante z (profondeur), donc une camera
-    penchee (rotation dans le plan de l'image) ne les change pas.
+  - 3 orientations : la direction de la camera vue depuis la main (composantes de
+    l'axe z dans le repere de la main : axe du majeur, axe lateral, normale de la paume).
+    Une camera penchee (rotation autour de son propre axe) ne change pas cette direction,
+    alors qu'une main tournee (vers la gauche/droite, vers l'avant/arriere) la change.
 """
 import numpy as np
 from src.degradations import FINGER_CHAINS, signed_bends
@@ -31,7 +32,7 @@ def _angle(u, v):
 
 FEATURE_NAMES = ([f"{f} : flexion {j}" for f in FINGERS for j in JOINT_NAMES]
                  + [f"ecart {a}-{b}" for a, b in zip(FINGERS, FINGERS[1:])]
-                 + ["inclinaison paume", "inclinaison majeur"])
+                 + ["inclinaison paume", "inclinaison majeur", "rotation laterale"])
 # indices des caracteristiques par doigt (pour regrouper les conseils)
 FINGER_OF = {i: FINGERS[i // 3] for i in range(15)}
 
@@ -55,5 +56,8 @@ def hand_features(seq, smooth=3):
     for a, b in zip(dirs, dirs[1:]):
         out.append(_angle(a, b))
     out.append(np.arcsin(np.clip(normal[:, 2], -1, 1)))
-    out.append(np.arcsin(np.clip(_unit(seq[:, 9] - seq[:, 0])[:, 2], -1, 1)))
+    axis = _unit(seq[:, 9] - seq[:, 0])
+    out.append(np.arcsin(np.clip(axis[:, 2], -1, 1)))
+    lateral = _unit(np.cross(normal, axis))
+    out.append(np.arcsin(np.clip(lateral[:, 2], -1, 1)))
     return np.stack(out, 1).astype(np.float32)

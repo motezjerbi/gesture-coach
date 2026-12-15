@@ -187,3 +187,48 @@ meilleur lissage ou par l'encodeur appris.
 **Découverte sur les données :** la séquence `4718_1124952146`, classée « pire signeur » depuis le
 début, ne contient que **5 images** : c'est une détection ratée, pas un débutant. D'où le garde-fou
 `can_judge()` : sous 30 % de la durée médiane (ou 10 images), le coach refuse de noter.
+
+## Phase 2 : banc sur 20 signes (1 124 gestes, ~20 personnes par signe)
+
+Commande : `python scripts/run_benchmark.py --signs <20 signes> --scorers expert,v2`.
+« signes OK » = nombre de signes (sur 20) où le verdict est OK (faute : spearman > 0,9 et effet > 1 σ ;
+nuisance : dérive < 0,5 σ).
+
+| dégradation | type | expert unique : spearman / effet / OK | v2 : spearman / effet / chute /100 / OK |
+|---|---|---|---|
+| flexion index | faute | 0,32 / 0,05 σ / 0 | 0,82 / 0,88 σ / −17 / 7 |
+| flexion majeur | faute | 0,39 / 0,07 σ / 0 | 0,68 / 0,93 σ / −18 / 5 |
+| flexion pouce | faute | 0,61 / 0,16 σ / 0 | 0,96 / 1,19 σ / −23 / 11 |
+| rotation main | faute | 0,96 / 2,77 σ / 17 | 0,48 / 0,32 σ / −6 / 1 |
+| tremblement | faute | 0,80 / 0,07 σ / 0 | 0,70 / 1,54 σ / −30 / 6 |
+| geste trop petit | faute | −0,47 / −0,09 σ / 0 | 0,79 / 2,74 σ / −50 / 7 |
+| hésitation | faute | −0,37 / −0,09 σ / 0 | 0,99 / 7,92 σ / −91 / **20** |
+| inachevé | faute | −0,02 / 0,07 σ / 0 | 0,26 / 0,28 σ / −5 / 0 |
+| vitesse | nuisance | dérive 3,6 pts / 20 | 5,7 pts / 17 |
+| échelle | nuisance | 0 / 20 | 0 / 20 |
+| caméra penchée | nuisance | 27,6 pts / **1** | **0 / 20** |
+| images perdues | nuisance | 2,6 pts / 20 | 6,5 pts / 16 |
+| bruit capteur | nuisance | 0,4 pt / 20 | 7,0 pts / 15 |
+
+**Lecture.**
+- La v2 généralise : sur 20 signes, elle voit les fautes que l'ancien score ne voit **jamais**
+  (flexions, tremblement, geste trop petit, hésitation : 0/20 avec l'expert unique), et la caméra
+  penchée ne la trompe plus (20/20 contre 1/20).
+- Mais beaucoup de verdicts restent « faibles » : un doigt plié de 60° éloigne le geste de ~0,9 σ
+  seulement, c'est-à-dire autant que la variation naturelle entre signeurs. Cause : la note « forme »
+  fait la moyenne sur 21 angles, et un seul doigt fautif y est dilué.
+- **Orientation de la main** : la v2 la voit mal (1/20), car seules 2 inclinaisons la décrivaient.
+- **Geste inachevé** : 0/20. La mesure de complétude ne marche pas sur ces gestes courts
+  (16 à 24 images) ; à étudier directement sur les données.
+- Nuisances : la v2 dérive un peu (6 à 7 points) avec la vitesse, les images perdues et le bruit.
+
+## v2.1 (après le banc 20 signes)
+1. **Composante « faute locale »** : l'angle le plus hors-norme (au lieu de la moyenne des 21) ;
+   un seul doigt mal placé ressort.
+2. **Orientation complète, insensible à la caméra penchée** : la direction de la caméra exprimée
+   dans le repère de la main (axe du majeur, axe latéral, normale de la paume). Ajout de l'angle
+   « rotation latérale » (main tournée à gauche/droite). Test : +10° moyen pour une main tournée
+   de 30°, 0 pour une caméra penchée de 30°.
+
+Synthétique v2.1 : 7 fautes sur 8 OK (index « faible »), rotation de la main de nouveau détectée
+(effet 17 σ), vitesse et images perdues repassent OK ; le bruit capteur reste l'échec principal.

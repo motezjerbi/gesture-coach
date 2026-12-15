@@ -7,8 +7,9 @@ Etapes de fit sur les gestes de reference :
   3. a chaque instant du prototype et pour chaque angle, on mesure la moyenne mu et
      la variabilite sigma entre signeurs : c'est la 'bande normale'.
 
-Un nouveau geste est juge sur 4 composantes, chacune comparee a ce que font les references :
+Un nouveau geste est juge sur 5 composantes, chacune comparee a ce que font les references :
   - forme      : ecart aux angles normaux, en nombre de sigma (DTW 'Mahalanobis') ;
+  - faute_locale : l'angle le plus hors-norme (un seul doigt mal place ressort) ;
   - rythme     : plus long arret au milieu du geste (hesitation), relatif a sa propre vitesse,
                  donc insensible a un geste globalement plus lent ou plus rapide ;
   - completude : part du prototype que le geste ne couvre pas (fin libre, puis debut libre
@@ -21,9 +22,9 @@ from src.features import hand_features, FEATURE_NAMES
 from src.scorers import Scorer, canonical
 from src.degradations import _resample
 
-COMPONENTS = ["forme", "rythme", "completude", "amplitude"]
+COMPONENTS = ["forme", "faute_locale", "rythme", "completude", "amplitude"]
 # echelle minimale de chaque composante (evite de diviser par ~0 si les references sont tres regulieres)
-MIN_SCALE = np.array([0.05, 0.03, 0.03, 0.05])
+MIN_SCALE = np.array([0.05, 0.1, 0.03, 0.03, 0.05])
 
 
 def _euclid_cost(a, b):
@@ -119,14 +120,19 @@ class ManifoldScorer(Scorer):
             best = max(best, run)
         return best / len(f)
 
-    # ---- les 4 composantes ----
+    # ---- les composantes ----
     def _components(self, f, mu, sd, amp_ref):
-        d, _ = align(_z_cost(f, mu, sd))
+        d, path = align(_z_cost(f, mu, sd))
+        # faute locale : l'angle le plus hors-norme (ecart RMS dans le temps). La 'forme' fait la
+        # moyenne sur les 21 angles et dilue un seul doigt mal place ; ici, il ressort.
+        i, j = np.array(path).T
+        local = np.sqrt((((f[i] - mu[j]) / sd[j]) ** 2).mean(0)).max()
         # le geste est d'abord remis a la duree du prototype (une vitesse globale differente
         # n'est pas une faute), puis on cherche quelle part du prototype il couvre
         cost = _z_cost(_resample(f, len(mu)), mu, sd)
         skipped = (1 - open_end_coverage(cost)) + (1 - open_end_coverage(cost[::-1, ::-1]))
         return np.array([np.sqrt(d),                                  # forme (sigma RMS)
+                         local,                                       # faute locale (pire angle)
                          self._longest_pause(f),                      # rythme
                          skipped,                                     # completude (part sautee)
                          abs(np.log(self._amp(f) / amp_ref))])        # amplitude
@@ -178,6 +184,8 @@ class ManifoldScorer(Scorer):
                 sens = "trop plie" if zk > 0 else "pas assez plie"
             elif "ecart" in name:
                 sens = "doigts trop ecartes" if zk > 0 else "doigts trop serres"
+            elif "rotation" in name:
+                sens = "main trop tournee d'un cote" if zk > 0 else "main trop tournee de l'autre cote"
             else:
                 sens = "trop incline vers la camera" if zk > 0 else "pas assez incline"
             tips.append(f"{name} : {sens} en {pname} de geste ({abs(zk):.1f} sigma)")

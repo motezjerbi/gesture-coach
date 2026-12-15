@@ -15,7 +15,7 @@ précédents sur le même banc d'essai. Un modèle n'est « meilleur » que s'il
 |---|---|---|---|
 | 1 | **Banc de dégradations contrôlées** + interface commune des scoreurs + bases DTW | CPU | ✅ code, ⏳ résultats sur vraies données |
 | 1b | **Scoreur v2 « zone normale »** : angles d'articulation, prototype DBA + bande normale, forme / rythme / complétude / amplitude, conseils expliqués | CPU | ✅ code, ⏳ résultats sur vraies données |
-| 2 | Données à grande échelle : tous les signes du dataset Kaggle, prétraitement robuste (lissage, trous, qualité de détection) | CPU, machine de Lolo | à faire |
+| 2 | Données à grande échelle : 20 signes (1 124 gestes), banc multi-signes, v2.1 (faute locale, orientation) | CPU, machine de Lolo | ✅ banc v2 ; ⏳ banc v2.1 |
 | 3 | **Encodeur de gestes** : Transformer spatio-temporel sur le graphe de la main, pré-entraîné en auto-supervisé (masquage de points / d'instants) | GPU (Colab/Kaggle ou local) | à faire |
 | 4 | **« Manifold expert »** par signe : zone normale des signeurs, score = position dans cette zone | CPU | à faire |
 | 5 | **Feedback explicable** : soft-DTW vers un prototype appris + attribution par articulation et par instant | CPU/GPU | à faire |
