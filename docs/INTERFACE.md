@@ -54,7 +54,9 @@ On peut aussi déposer un fichier `.parquet` déjà extrait.
   signe et indique quelles images il a jugées.
 - **Chaque doigt** et **les 5 aspects du geste** : 0 = typique, au-delà de 2 (ligne pointillée)
   = inhabituel.
-- **Dessin** : votre main (rouge) et le natif le plus proche (bleu) au début, au milieu et à la fin.
+- **Dessin** : votre main (rouge) et le natif le plus proche (bleu) au début, au milieu et à la fin
+  des images jugées, alignées dans le temps et ramenées à la même taille.
+- **Format** : portrait ou paysage, peu importe : la vidéo est ramenée au format des vidéos des natifs.
 
 ## Si ça bloque
 - `libEGL.so.1: cannot open shared object file` en analysant une vidéo :

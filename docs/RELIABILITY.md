@@ -105,3 +105,26 @@ Avant, les fautes semblaient mieux détectées, mais c'étaient les pauses qui �
 immobile au début et à la fin est retirée (`active_span`), puis, si c'est encore trop long, on
 garde la fenêtre la plus proche du geste type. Essai écarté : fenêtres plus longues (jusqu'à 3×
 la durée type) sans retirer les pauses : 28 → 26 % seulement.
+
+## Format de la vidéo (portrait / paysage)
+MediaPipe divise x par la largeur de l'image et y par sa hauteur. Sur une vidéo en paysage, la
+main est donc écrasée en largeur par rapport à une vidéo en portrait, et ses angles changent.
+- **Format des natifs Kaggle** : estimé par la constance des longueurs d'os
+  (`scripts/estimate_aspect.py`), médiane 0,75 sur 1 043 gestes (vidéos en portrait). La méthode
+  retrouve 0,65 sur une vidéo de test 640×960 (vrai rapport : 0,667).
+- **Effet mesuré** (natifs mis de côté, main écrasée comme dans une vidéo 16:9) : fausses
+  « fautes » **21 %** au lieu de 3 % ; en 4:3 : 14 %.
+- **Correctif** (`src/video.py`) : x et z de chaque vidéo perso sont multipliés par
+  (largeur/hauteur) / 0,75, pour revenir au format des natifs. Vérifié : 0,65 → 0,75.
+  Un fichier `.parquet` extrait avec une version plus ancienne n'est pas corrigé : redéposez la vidéo.
+
+## Découpage : réglages testés (gestes ralentis ×2,5 + pauses, 20 signes)
+| réglage | natifs faute / f+i | bon geste lent + pauses | index 45° | hésitation | inachevé |
+|---|---|---|---|---|---|
+| **retenu** : fenêtres 0,75-1,5× au-delà de 2× la durée type | 3 / 20 | 5 / 23 | 12 / 42 | 20 / 46 | 7 / 28 |
+| fenêtres jusqu'à 3× + la plus longue à 10 % près | 3 / 20 (abst. 10) | 3 / 11 | 9 / 27 | 33 / 51 | 6 / 19 |
+| fenêtre seulement au-delà de 3× | 4 / 21 | 6 / 22 | 12 / 37 | 28 / 58 | 7 / 29 |
+
+Aucun réglage n'est meilleur partout : le second réduit les fausses alarmes mais rate davantage
+de fautes (index 42 → 27 %), le troisième gagne sur l'hésitation et perd un peu ailleurs. On garde le réglage actuel ; les
+paramètres sont exposés (`WINDOW_RATIOS`, `WINDOW_ABOVE`, `WINDOW_TOL`).

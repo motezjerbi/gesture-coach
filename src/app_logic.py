@@ -116,10 +116,16 @@ def seq_from_parquet(path, use_loc=True):
     return canonical(seq), has_loc
 
 
+def judged_part(coach, seq):
+    """La partie de la sequence que le coach a reellement jugee (pauses retirees)."""
+    a, b = coach.scorer.window(seq)
+    return seq[a:b]
+
+
 def nearest_native(coach, seq):
-    """Le geste natif le plus proche (pour le dessin)."""
+    """Le geste natif le plus proche de la partie jugee (pour le dessin)."""
     refs = coach.scorer.refs
-    s = seq[:, :21]
+    s = judged_part(coach, seq)[:, :21]
     k = min(refs, key=lambda k: dtw(s, refs[k][:, :21])[0])
     return refs[k]
 
@@ -128,12 +134,22 @@ BONES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9),
          (11, 12), (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (0, 17), (17, 18), (18, 19), (19, 20)]
 
 
-def hand_figure(seq, ref):
-    """Votre main (rouge) et un natif proche (bleu) au debut, au milieu et a la fin du geste."""
+def _frame(p):
+    """Une image de la main, poignet au centre, a la taille de la paume (comme le fait le coach)."""
+    p = p[:21, :2] - p[0, :2]
+    return p / (np.linalg.norm(p[9]) + 1e-9)
+
+
+def hand_figure(seq, ref, coach=None):
+    """Main testee (rouge) et natif proche (bleu) au debut, au milieu et a la fin de la partie
+    JUGEE, les deux gestes etant alignes dans le temps (DTW). L'orientation est conservee :
+    une main tournee differemment est une vraie difference."""
+    s = judged_part(coach, seq) if coach is not None else seq
+    _, path = dtw(s[:, :21], ref[:, :21])
     fig, axes = plt.subplots(1, 3, figsize=(10, 3.6))
     for ax, (name, t) in zip(axes, [("début", 0.0), ("milieu", 0.5), ("fin", 1.0)]):
-        for pts, color, label in [(ref, "tab:blue", "natif proche"), (seq, "tab:red", "geste testé")]:
-            p = pts[int(round(t * (len(pts) - 1))), :21]
+        i, j = path[int(round(t * (len(path) - 1)))]
+        for p, color, label in [(_frame(ref[j]), "tab:blue", "natif proche"), (_frame(s[i]), "tab:red", "geste testé")]:
             for a, b in BONES:
                 ax.plot(p[[a, b], 0], p[[a, b], 1], color=color, lw=2, alpha=.8)
             ax.scatter(p[:, 0], p[:, 1], c=color, s=10, label=label)

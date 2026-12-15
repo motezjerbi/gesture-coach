@@ -118,3 +118,8 @@
 - Vidéo « bye » de Lolo : verdict conforme (p = 0,26), mais « geste incomplet » affiché. Diagnostic : vidéo de 107 images pour un geste type de 20 ; les pauses avant/après faussaient le jugement.
 - Mesuré : un bon geste ralenti avec des pauses était classé « faute » 28 % du temps. Correctif : main immobile retirée avant/après, puis recherche du geste. 28 → 5 %, natifs inchangés. Détails : docs/RELIABILITY.md.
 - Interface : « À corriger » (écart > 2) séparé des petits écarts normaux, écarts en mots simples, message sur le passage jugé.
+
+## Deuxième test sur la vidéo de Lolo
+- Dessin trompeur : il montrait toute la vidéo (préparation comprise), pas les images jugées. Corrigé : images jugées, alignées dans le temps avec le natif, à la même taille. Pas de main en miroir (pouces du même côté).
+- Vrai problème trouvé : format de la vidéo. Natifs Kaggle en portrait (rapport ~0,75), vidéo perso souvent en paysage : main écrasée en largeur, bons gestes classés « faute » 21 % au lieu de 3 %. Correctif dans src/video.py (x et z ramenés au format des natifs).
+- Découpage : trois réglages comparés, aucun meilleur partout ; réglage actuel conservé (détails : docs/RELIABILITY.md).

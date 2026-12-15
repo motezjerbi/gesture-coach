@@ -57,6 +57,8 @@ def _softplus(z):
 class ManifoldScorer(Scorer):
     name = "zone_normale_v2"
     WINDOW_RATIOS = (0.75, 1.0, 1.25, 1.5)     # tailles de fenetre essayees (x duree mediane)
+    WINDOW_ABOVE = 2.0                          # on ne cherche une fenetre qu'au-dela de 2x la duree type
+    WINDOW_TOL = 0.0                            # parmi les fenetres a +TOL du meilleur cout : la plus longue
 
     def __init__(self, dba_iters=3, trim=True):
         self.dba_iters = dba_iters
@@ -76,17 +78,19 @@ class ManifoldScorer(Scorer):
             return 0, len(s)
         # 1) main immobile avant / apres le signe (video perso : on se prepare, on attend) : retiree
         a0, b0 = active_span(s, min_len=max(6, int(0.75 * self.median_len)))
-        if b0 - a0 <= 2 * self.median_len:
+        if b0 - a0 <= self.WINDOW_ABOVE * self.median_len:
             return a0, b0
         # 2) encore trop long (signe repete...) : fenetre la plus proche du geste type
         f = self._feat(s[a0:b0])
-        best, span = np.inf, (0, b0 - a0)
+        cands = []
         for w in {int(round(r * self.median_len)) for r in self.WINDOW_RATIOS}:
             for a in range(0, b0 - a0 - w + 1, 2):
-                d, _ = align(_z_cost(f[a:a + w], self.mu, self.sd))
-                if d < best:
-                    best, span = d, (a, a + w)
-        return a0 + span[0], a0 + span[1]
+                cands.append((align(_z_cost(f[a:a + w], self.mu, self.sd))[0], a, a + w))
+        if not cands:
+            return a0, b0
+        best = min(c[0] for c in cands)
+        _, a, b = max((c for c in cands if c[0] <= best * (1 + self.WINDOW_TOL)), key=lambda c: (c[2] - c[1], -c[0]))
+        return a0 + a, a0 + b
 
     def can_judge(self, seq, min_frac=0.3, min_frames=6):
         """Garde-fou : refuse de noter un geste trop court pour etre juge (detection ratee,

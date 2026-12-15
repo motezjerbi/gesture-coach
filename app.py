@@ -54,8 +54,8 @@ def show_result(res, seq, pack):
     a, b = st.columns(2)
     a.pyplot(al.bar_figure({n.capitalize(): v for n, v in res["doigts"].items()}, "Chaque doigt"))
     b.pyplot(al.bar_figure(res["composantes"], "Les 5 aspects du geste"))
-    st.markdown("**Votre main comparée à un natif proche**")
-    st.pyplot(al.hand_figure(seq, al.nearest_native(pack["coach"], seq)))
+    st.markdown("**Votre main comparée à un natif proche** (sur les images jugées, alignées dans le temps)")
+    st.pyplot(al.hand_figure(seq, al.nearest_native(pack["coach"], seq), pack["coach"]))
 
 
 # ---------------- barre de gauche ----------------
