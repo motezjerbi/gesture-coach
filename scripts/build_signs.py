@@ -1,4 +1,5 @@
-"""Construit data/processed/<signe>.npz pour plusieurs signes, depuis train.csv.
+"""Construit data/processed/<signe>.npz (main) et <signe>_loc.npz (emplacement du poignet
+par rapport aux epaules) pour plusieurs signes, depuis train.csv.
 
 Usage :
   python scripts/build_signs.py --list                     # signes disponibles et nombre de videos
@@ -10,7 +11,7 @@ import argparse, pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import numpy as np, pandas as pd
-from src.preprocessing import preprocess
+from src.preprocessing import load_hand_and_location
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--raw", default=str(ROOT / "data/raw"))
@@ -43,14 +44,17 @@ if not signs:
 out_dir = ROOT / "data/processed"; out_dir.mkdir(parents=True, exist_ok=True)
 for sign in signs:
     rows = avail[avail.sign == sign].head(args.max_per_sign)
-    out, skipped = {}, 0
+    out, locs, skipped = {}, {}, 0
     for _, r in rows.iterrows():
-        seq, _ = preprocess(r.file)
+        seq, loc, _ = load_hand_and_location(r.file)
         if len(seq) < args.min_frames:
             skipped += 1; continue
-        out[f"{r.participant_id}_{r.sequence_id}"] = seq
+        key = f"{r.participant_id}_{r.sequence_id}"
+        out[key], locs[key] = seq, loc
     np.savez(out_dir / f"{sign}.npz", **out)
+    np.savez(out_dir / f"{sign}_loc.npz", **locs)     # emplacement du poignet / epaules
     lens = [len(v) for v in out.values()]
     print(f"{sign:15s} {len(out):4d} sequences (ignorees : {skipped}), "
           f"duree mediane {np.median(lens) if lens else 0:.0f} images, "
-          f"{len(set(k.split('_')[0] for k in out))} personnes")
+          f"{len(set(k.split('_')[0] for k in out))} personnes, "
+          f"emplacement connu : {sum(not np.isnan(v).all() for v in locs.values())}/{len(locs)}")

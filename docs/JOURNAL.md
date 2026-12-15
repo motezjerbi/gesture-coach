@@ -72,3 +72,9 @@
 - Limites : effets souvent < 1 σ (fautes de doigt diluées dans la moyenne des 21 angles), orientation mal vue (1/20), geste inachevé jamais détecté (0/20).
 - v2.1 : composante « faute locale » (pire angle) et orientation complète vue depuis la main (ajout de « rotation latérale »), toujours insensible à la caméra penchée. Détails : docs/BENCHMARK.md.
 - Banc v2.1 sur 20 signes : rotation de la main 1 → 11 signes OK, flexion du pouce 11 → 13, bruit capteur 15 → 18 ; effets des fautes de doigt ×1,3 à ×1,7. Inachevé toujours 0/20.
+
+## R&D phase 2b : diagnostic sur les vraies données
+- Données des 20 signes reçues ; banc v2.1 reproduit à l'identique côté Claude (on peut désormais itérer sans relancer sur la machine de Lolo).
+- Geste inachevé : la forme de la main bouge très peu pendant ces signes (0,03 à 0,13 σ par image). Le déroulé du geste est surtout dans l'emplacement et le trajet de la main, que le prétraitement jetait (poignet à l'origine). Ajout de load_hand_and_location() : poignet par rapport au milieu des épaules, en largeurs d'épaules ; build_signs.py écrit aussi <signe>_loc.npz. Tests sur parquets factices.
+- Petites fautes : non-monotonie en partie normale (un geste un peu sous la moyenne s'en rapproche d'abord). Le banc sera corrigé.
+- Essai écarté : prototype à la durée médiane (résultat mitigé).

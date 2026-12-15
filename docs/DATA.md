@@ -10,7 +10,8 @@ parquet par vidéo, colonnes `frame, type, landmark_index, x, y, z`). Index : `d
 2. Extraction des seuls fichiers utiles :
    `python scripts/download_signs.py --top 20 --per-sign 60 --zip <archive>`
 3. Prétraitement (main dominante, poignet à l'origine, taille 1, miroir des mains gauches) :
-   `python scripts/build_signs.py --top 20` → `data/processed/<signe>.npz`
+   `python scripts/build_signs.py --top 20` → `data/processed/<signe>.npz` (main) et
+   `<signe>_loc.npz` (emplacement du poignet par rapport aux épaules, en largeurs d'épaules)
 
 Le téléchargement fichier par fichier via l'API Kaggle est déconseillé : il a été refusé puis
 bloqué (erreur 429).

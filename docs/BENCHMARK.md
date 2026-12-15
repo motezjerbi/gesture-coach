@@ -256,3 +256,27 @@ moyenne ; ce qui les fait encore classer « faibles » sur certains signes est s
 **monotonie** (spearman 0,7 à 0,8) : aux petites sévérités (10°, 20°), le score bouge à peine et
 parfois dans le mauvais sens. Prochain chantier : la complétude (0/20) et la sensibilité aux
 petites fautes, étudiées directement sur les données.
+
+## Diagnostic sur les vraies données (20 signes reçus, banc v2.1 reproduit à l'identique)
+
+**1. Pourquoi le geste inachevé n'est jamais détecté.** Mesuré sur le prototype de chaque signe :
+d'une image à la suivante, les angles de la main ne bougent que de 0,03 à 0,13 écart-type
+« entre signeurs ». Autrement dit, sur ces signes courts, **la forme de la main change très peu
+pendant le geste** ; les différences entre personnes sont bien plus grandes que le mouvement
+lui-même. Couper la fin du geste ne change donc presque rien à ce que voit le modèle.
+La raison de fond : une langue des signes se décrit par **quatre paramètres** : la
+*configuration* (forme de la main), l'*orientation*, l'*emplacement* (où, par rapport au corps)
+et le *mouvement* (le trajet). Le prétraitement place le poignet à l'origine : il garde les deux
+premiers et **jette les deux derniers**, qui portent justement le déroulé du geste.
+→ Phase 2b : extraire l'emplacement du poignet par rapport aux épaules (`load_hand_and_location`,
+fichiers `<signe>_loc.npz`) et l'ajouter au modèle.
+
+**2. Pourquoi les petites fautes ne sont pas « monotones ».** Un bon geste de test n'est pas
+exactement sur la moyenne : si son index est un peu moins plié que la moyenne, le plier de 10°
+le **rapproche** de la norme et le score monte, ce qui est un comportement correct. La
+non-monotonie aux petites sévérités vient en partie du banc lui-même. Amélioration prévue du
+banc : appliquer la faute dans la direction qui éloigne de la norme, et mesurer la monotonie au-delà.
+
+**3. Essai écarté** : ramener le prototype à la durée médiane des gestes (le médoïde de « who »
+fait 64 images pour une médiane de 20). Résultat mitigé (pouce 13 → 15, mais index 7 → 3) :
+non retenu.
