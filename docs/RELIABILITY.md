@@ -83,3 +83,25 @@ où la main entre souvent dans le champ avant le signe.
 ## Scoreur v3 (précision des doigts)
 Même protocole avec `--scorer v3` : natifs 3 % de fausses fautes (garantie ≤ 5 %), index / majeur /
 pouce signalés 38 / 39 / 78 % (v2 : 31 / 36 / 59 %). Détails : [FINGERS.md](FINGERS.md).
+
+## Vidéos personnelles : pauses avant et après le signe
+Premier test de Lolo avec sa vidéo « bye » : 107 images pour un geste type de 20. Sur une vidéo
+perso, on attend avant de signer, on signe plus lentement, puis on attend encore.
+Mesure (20 signes, gestes de natifs mis de côté, ralentis ×2,5 et entourés de pauses de la
+durée du geste) :
+
+| cas | avant : faute % / faute ou incertain % | après |
+|---|---|---|
+| natifs (vidéos Kaggle) | 3 / 20 | 3 / 20 (inchangé) |
+| bon geste ralenti ×2,5, sans pauses | 3 / 22 | 3 / 22 |
+| **bon geste ralenti ×2,5 + pauses** | **28 / 45** | **5 / 23** |
+| index 45° ralenti + pauses | 36 / 61 | 12 / 42 |
+| hésitation ralentie + pauses | 43 / 59 | 20 / 46 |
+| inachevé ralenti + pauses | 37 / 61 | 7 / 28 |
+
+**Cause** : les pauses restaient dans la partie jugée et comptaient comme une « hésitation ».
+Avant, les fautes semblaient mieux détectées, mais c'étaient les pauses qui étaient signalées, pas les fautes.
+**Correctif** (`ManifoldScorer.window`) : dès que la vidéo dépasse 1,5× la durée type, la main
+immobile au début et à la fin est retirée (`active_span`), puis, si c'est encore trop long, on
+garde la fenêtre la plus proche du geste type. Essai écarté : fenêtres plus longues (jusqu'à 3×
+la durée type) sans retirer les pauses : 28 → 26 % seulement.

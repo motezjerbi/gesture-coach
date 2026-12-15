@@ -113,3 +113,8 @@
 ## Interface de test
 - Demande de Lolo : tester sans la console. app.py (Streamlit) : choix du signe, gestes de natifs jamais vus (abîmables : faute + intensité), dépôt d'une vidéo perso ; verdict fiable, conseils, barres par doigt et par aspect, dessin de la main vs un natif proche.
 - src/video.py : la vidéo perso est lue avec MediaPipe main + pose (épaules), pour que l'emplacement compte aussi ; scripts/video_to_landmarks.py l'utilise. Testé de bout en bout dans un navigateur automatisé. Guide : docs/INTERFACE.md.
+
+## Premier test sur la vidéo de Lolo
+- Vidéo « bye » de Lolo : verdict conforme (p = 0,26), mais « geste incomplet » affiché. Diagnostic : vidéo de 107 images pour un geste type de 20 ; les pauses avant/après faussaient le jugement.
+- Mesuré : un bon geste ralenti avec des pauses était classé « faute » 28 % du temps. Correctif : main immobile retirée avant/après, puis recherche du geste. 28 → 5 %, natifs inchangés. Détails : docs/RELIABILITY.md.
+- Interface : « À corriger » (écart > 2) séparé des petits écarts normaux, écarts en mots simples, message sur le passage jugé.

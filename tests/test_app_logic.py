@@ -22,3 +22,10 @@ def test_coach_interface_sur_signe_synthetique(tmp_path, monkeypatch):
     al.bar_figure(res["doigts"], "doigts")
     sevs, unit = al.severities("vitesse")
     assert 1 not in sevs and unit == "facteur"
+
+
+def test_conseils_tries_et_lisibles():
+    fort, legers = al.split_tips(["emplacement vertical : main trop haute en fin de geste (1.5 sigma)",
+                                  "index : trop plie sur l'ensemble du geste (inhabituel pour ce doigt : 2.4 sigma)"])
+    assert fort == ["Index : trop plié sur l'ensemble du geste (écart 2,4 ; normal jusqu'à 2)"]
+    assert legers == ["Emplacement vertical : main trop haute en fin de geste (écart 1,5 ; normal jusqu'à 2)"]

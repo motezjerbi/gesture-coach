@@ -18,7 +18,7 @@ Un nouveau geste est juge sur 5 composantes, chacune comparee a ce que font les 
 """
 import numpy as np
 from src.compare import align, open_end_coverage
-from src.features import hand_features, FEATURE_NAMES
+from src.features import hand_features, FEATURE_NAMES, active_span
 from src.scorers import Scorer, canonical
 from src.degradations import _resample
 
@@ -56,6 +56,7 @@ def _softplus(z):
 
 class ManifoldScorer(Scorer):
     name = "zone_normale_v2"
+    WINDOW_RATIOS = (0.75, 1.0, 1.25, 1.5)     # tailles de fenetre essayees (x duree mediane)
 
     def __init__(self, dba_iters=3, trim=True):
         self.dba_iters = dba_iters
@@ -66,16 +67,26 @@ class ManifoldScorer(Scorer):
         (signe repete, video longue), on ne garde que la fenetre qui ressemble le plus au
         geste type (fenetres de 0,75 a 1,5 fois la duree mediane, comparees par DTW)."""
         s = canonical(seq)
-        if not self.trim or getattr(self, "mu", None) is None or len(s) <= 2 * self.median_len:
-            return s
-        f = self._feat(s)
-        best, span = np.inf, (0, len(s))
-        for w in {int(round(r * self.median_len)) for r in (0.75, 1.0, 1.25, 1.5)}:
-            for a in range(0, len(s) - w + 1, 2):
+        a, b = self.window(s)
+        return s[a:b]
+
+    def window(self, s):
+        """(debut, fin) de la partie gardee pour juger (toute la sequence si elle est courte)."""
+        if not self.trim or getattr(self, "mu", None) is None or len(s) <= 1.5 * self.median_len:
+            return 0, len(s)
+        # 1) main immobile avant / apres le signe (video perso : on se prepare, on attend) : retiree
+        a0, b0 = active_span(s, min_len=max(6, int(0.75 * self.median_len)))
+        if b0 - a0 <= 2 * self.median_len:
+            return a0, b0
+        # 2) encore trop long (signe repete...) : fenetre la plus proche du geste type
+        f = self._feat(s[a0:b0])
+        best, span = np.inf, (0, b0 - a0)
+        for w in {int(round(r * self.median_len)) for r in self.WINDOW_RATIOS}:
+            for a in range(0, b0 - a0 - w + 1, 2):
                 d, _ = align(_z_cost(f[a:a + w], self.mu, self.sd))
                 if d < best:
                     best, span = d, (a, a + w)
-        return s[span[0]:span[1]]
+        return a0 + span[0], a0 + span[1]
 
     def can_judge(self, seq, min_frac=0.3, min_frames=6):
         """Garde-fou : refuse de noter un geste trop court pour etre juge (detection ratee,

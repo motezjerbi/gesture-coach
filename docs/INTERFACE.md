@@ -47,7 +47,11 @@ On peut aussi déposer un fichier `.parquet` déjà extrait.
   (vidéo trop courte, trop longue ou trop bruitée : le coach préfère se taire).
 - **Plus typique que X % des natifs** : 50 % = un natif moyen. Sous 20 %, le coach doute ;
   sous 5 %, il signale une faute. Un bon geste n'est classé « faute » qu'au plus 5 fois sur 100.
-- **Conseils** : ce qui s'écarte le plus de la normale, où et quand (début, milieu, fin).
+- **À corriger / À surveiller** : seulement les écarts au-dessus de 2 (inhabituels). Les petits
+  écarts (sous 2, fréquents chez les natifs) sont rangés dans un menu repliable. Un seul aspect un
+  peu hors norme ne fait pas une faute : le verdict juge l'ensemble du geste.
+- **Passage jugé** : si la vidéo est longue, le coach retire la main immobile avant et après le
+  signe et indique quelles images il a jugées.
 - **Chaque doigt** et **les 5 aspects du geste** : 0 = typique, au-delà de 2 (ligne pointillée)
   = inhabituel.
 - **Dessin** : votre main (rouge) et le natif le plus proche (bleu) au début, au milieu et à la fin.

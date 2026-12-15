@@ -31,12 +31,26 @@ def show_result(res, seq, pack):
               help="Comparé aux signeurs natifs : 50 % = un natif moyen. En dessous de 20 % le coach "
                    "a un doute, en dessous de 5 % il signale une faute.")
     c2.metric("p-valeur", f"{res['p']:.2f}", help="Faute si ≤ 0,05 ; incertain si ≤ 0,20 ; sinon conforme.")
-    st.markdown("**Points à surveiller**" if res["statut"] == "conforme" else "**Conseils**")
-    if res["conseils"]:
-        for t in res["conseils"]:
+    if res["fenetre"]:
+        a, b, n = res["fenetre"]
+        st.info(f"Votre vidéo contient {n} images utiles ; un geste type en dure environ "
+                f"{res['duree_type']:.0f}. Le coach a retiré les moments où la main est immobile "
+                f"(avant et après le signe) et a jugé les images {a + 1} à {b}.")
+    if res["statut"] == "conforme":
+        st.markdown("**À surveiller** (un seul aspect un peu hors norme ne suffit pas à faire une faute : "
+                    "le coach juge l'ensemble du geste)")
+    else:
+        st.markdown("**À corriger**")
+    if res["a_corriger"]:
+        for t in res["a_corriger"]:
             st.write("• " + t)
     else:
-        st.write("Rien de particulier à corriger.")
+        st.write("Rien à corriger : aucun aspect ne sort nettement de la normale.")
+    if res["legers"]:
+        with st.expander(f"Petits écarts, dans la marge des natifs ({len(res['legers'])})"):
+            st.caption("Un écart sous 2 se rencontre souvent chez les signeurs natifs : ce n'est pas une faute.")
+            for t in res["legers"]:
+                st.write("• " + t)
     a, b = st.columns(2)
     a.pyplot(al.bar_figure({n.capitalize(): v for n, v in res["doigts"].items()}, "Chaque doigt"))
     b.pyplot(al.bar_figure(res["composantes"], "Les 5 aspects du geste"))

@@ -69,3 +69,17 @@ def test_v3_juge_chaque_doigt_a_sa_propre_echelle():
     assert max(rep, key=lambda n: rep[n][0]) == "index" and rep["index"][1] > 0
     assert any(t.startswith("index : trop plie") for t in s.explain(
         dg.finger_flexion(tests["synth_00"], 60, finger="index", sign=1.0)))
+
+
+def test_pauses_avant_apres_le_signe_ne_sont_pas_une_hesitation():
+    """Video perso : on attend avant de signer, on signe lentement, on attend apres."""
+    from src.manifold import FingerManifoldScorer
+    data = population(16, rng=0)
+    tests = dict(list(data.items())[:2]); refs = dict(list(data.items())[2:])
+    s = FingerManifoldScorer().fit(refs)
+    for g in tests.values():
+        slow = dg.speed(g, 0.4)
+        x = np.concatenate([np.repeat(slow[:1], len(g), 0), slow, np.repeat(slow[-1:], len(g), 0)])
+        a, b = s.window(x)
+        assert a >= len(g) - 3 and b <= len(x) - len(g) + 3          # pauses retirees
+        assert s.components_z(x)["rythme"] < 2

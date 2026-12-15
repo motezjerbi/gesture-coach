@@ -6,7 +6,7 @@ Le coach utilise :
 Pour chaque signe, 20 % des natifs sont mis de cote : ils ne servent pas a construire le
 coach, on peut donc les lui montrer comme des gestes 'inconnus' (et les abimer).
 """
-import pathlib
+import pathlib, re
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -97,7 +97,10 @@ def judge(coach, seq):
     if r["statut"] == "abstention":
         return out
     s = coach.scorer
-    out["conseils"] = s.explain(seq)
+    out["a_corriger"], out["legers"] = split_tips(s.explain(seq, top=4))
+    a, b = s.window(seq)
+    out["fenetre"] = (a, b, len(seq)) if (b - a) < len(seq) else None
+    out["duree_type"] = s.median_len
     out["doigts"] = {n: z for n, (z, _) in s.finger_report(seq).items()}
     out["composantes"] = {COMPONENT_LABELS[k]: v for k, v in s.components_z(seq).items()}
     # part des natifs (references) dont le geste est encore plus eloigne de la norme
@@ -152,3 +155,30 @@ def bar_figure(values, title, threshold=2.0):
     ax.set_xlabel("écart à la normale (0 = typique, > 2 = inhabituel)", fontsize=8)
     fig.tight_layout()
     return fig
+
+
+# ---- conseils lisibles ----
+_ACCENTS = [("plie", "plié"), ("debut", "début"), ("ecart", "écart"), ("ecartes", "écartés"),
+            ("serres", "serrés"), ("incline", "incliné"), ("tournee", "tournée"), ("hesitation", "hésitation"),
+            ("arret", "arrêt"), ("differente", "différente"), ("normale", "normale"), ("laterale", "latérale"),
+            ("exterieur", "extérieur")]
+SEUIL = 2.0      # au-dela de 2 ecarts-types : inhabituel
+
+
+def _fr(t):
+    for a, b in _ACCENTS:
+        t = re.sub(rf"\b{a}\b", b, t)
+    return t
+
+
+def split_tips(tips):
+    """Separe les conseils en (a corriger : ecart > 2, legers : ecart <= 2) et les rend lisibles :
+    '(1.5 sigma)' devient 'écart 1,5 (normal jusqu'à 2)'."""
+    strong, light = [], []
+    for t in tips:
+        m = re.search(r"([\d.]+) sigma\)", t)
+        z = float(m.group(1)) if m else 0.0
+        text = _fr(re.sub(r"\s*\(inhabituel pour ce doigt : ", " (", t))
+        text = re.sub(r"\(?([\d.]+) sigma\)", lambda m: f"(écart {m.group(1).replace('.', ',')} ; normal jusqu'à 2)", text)
+        (strong if z > SEUIL else light).append(text[0].upper() + text[1:])
+    return strong, light
