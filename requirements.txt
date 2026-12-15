@@ -3,4 +3,5 @@ pandas
 pyarrow
 matplotlib
 pytest
+torch  # phase 3 (encodeur) ; version CPU : pip install torch --index-url https://download.pytorch.org/whl/cpu
 # pour la video perso : mediapipe, opencv-python

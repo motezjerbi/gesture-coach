@@ -24,13 +24,21 @@ ap.add_argument("--synthetic", action="store_true")
 ap.add_argument("--n-test", type=int, default=5, help="nombre de bons gestes a degrader")
 ap.add_argument("--max-refs", type=int, default=60, help="references tirees au hasard au-dela (vitesse)")
 ap.add_argument("--k", type=int, default=5)
+ap.add_argument("--emplacement", action="store_true",
+                help="ajoute l'emplacement du poignet (<signe>_loc.npz) aux sequences")
 ap.add_argument("--fautes-brutes", action="store_true",
                 help="flexions toujours dans le sens deja plie (ancien banc) au lieu de 'loin de la norme'")
-ap.add_argument("--scorers", default="expert,knn,v2", help="liste parmi expert,knn,v2")
+ap.add_argument("--scorers", default="expert,knn,v2", help="liste parmi expert,knn,v2,enc")
+ap.add_argument("--encodeur", default=str(ROOT / "models/encodeur.pt"), help="modele pour le scoreur enc")
 args = ap.parse_args()
 OUT = ROOT / "outputs"; OUT.mkdir(exist_ok=True)
 MAKE = {"expert": lambda: SingleExpertDTW(), "knn": lambda: KNearestDTW(k=args.k),
-        "v2": lambda: ManifoldScorer()}
+        "v2": lambda: ManifoldScorer(), "enc": lambda: _enc()}
+
+
+def _enc():
+    from src.encoder import EncoderScorer, load as load_enc
+    return EncoderScorer(load_enc(args.encodeur))
 
 
 def load(sign):
@@ -40,6 +48,10 @@ def load(sign):
     else:
         npz = np.load(ROOT / f"data/processed/{sign}.npz")
         data = {k: npz[k] for k in npz.keys()}
+        if args.emplacement:
+            from src.preprocessing import with_location
+            loc = np.load(ROOT / f"data/processed/{sign}_loc.npz")
+            data = {k: with_location(v, loc[k]) for k, v in data.items()}
     data = {k: canonical(v) for k, v in data.items()}
     if len(data) > args.max_refs + args.n_test:
         rng = np.random.default_rng(0)
@@ -110,5 +122,6 @@ for sign in signs:
 if len(all_summaries) > 1:
     md = benchmark.aggregate_markdown(all_summaries)
     print(f"\n### Moyenne sur {len(all_summaries)} signes\n" + md)
-    (OUT / "benchmark_moyenne.md").write_text(md + "\n")
-    print("\ntableau moyen : outputs/benchmark_moyenne.md")
+    suffix = "_emplacement" if args.emplacement else ""
+    (OUT / f"benchmark_moyenne{suffix}.md").write_text(md + "\n")
+    print(f"\ntableau moyen : outputs/benchmark_moyenne{suffix}.md")

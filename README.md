@@ -22,11 +22,13 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - src/manifold.py : scoreur v2 « zone normale » (prototype + bande normale, 4 composantes, conseils)
 - scripts/download_signs.py : télécharge depuis Kaggle seulement les fichiers de quelques signes
 - scripts/build_signs.py : construit data/processed/<signe>.npz pour plusieurs signes (--list, --signs, --top)
+- src/encoder.py : encodeur de gestes appris (phase 3) et scoreur hybride
+- scripts/train_encoder.py : pré-entraînement de l'encodeur (CPU)
 - scripts/coach_v2.py : note et conseils v2 pour une séquence du dataset ou votre vidéo
 - tests/ : tests automatiques (`python -m pytest -q`)
 
 ## Vers un modèle robuste
-Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA.md](docs/DATA.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
+Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA.md](docs/DATA.md). Encodeur : [docs/ENCODER.md](docs/ENCODER.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Avancement
 - [x] 1-4 Environnement, Kaggle, données, inspection
@@ -50,3 +52,12 @@ source ~/gc-venv/bin/activate
 git pull origin claude/project-thread-qdpawd
 ```
 Données : `data/raw` (train.csv + parquets), archive Kaggle complète dans `/mnt/c/Users/user/kaggle_asl`.
+
+## Phase 3 : entraîner l'encodeur sur l'archive complète (CPU)
+```
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+python scripts/download_signs.py --top 100 --per-sign 400 --zip /mnt/c/Users/user/kaggle_asl/asl-100-google-slr.zip
+python scripts/build_signs.py --top 100 --max-per-sign 400
+python scripts/train_encoder.py --all --exclude <les 20 signes du banc> --emplacement --epochs 15
+python scripts/run_benchmark.py --signs <les 20 signes du banc> --scorers v2,enc --emplacement
+```

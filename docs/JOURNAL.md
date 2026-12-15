@@ -82,3 +82,9 @@
 - Bug trouvé : prototypes de 186 à 196 images pour des gestes de ~20 (médoïde mal choisi). Corrigé : références aberrantes écartées, médoïde parmi les durées normales.
 - Complétude recalibrée : corrélation avec la part coupée 0,27 → 0,49, mais toujours 0/20 au verdict. Les fautes de doigt reculent (index 8 → 3-4 signes). Essai « max » au lieu de « somme » pour combiner les notes : moins bon, écarté.
 - Bilan : les réglages manuels plafonnent ; tableau comparatif A/B/C dans docs/BENCHMARK.md. Prochaine étape proposée : encodeur appris (phase 3).
+
+## R&D phase 3 : encodeur de gestes appris
+- Pas de carte graphique NVIDIA chez Lolo : modèle volontairement petit (~100 000 paramètres), entraînable sur CPU.
+- src/encoder.py : Transformer temporel sur les angles + emplacement ; pré-entraînement sans étiquettes (reconstruction masquée + invariance aux nuisances). Les fautes du banc ne sont jamais vues à l'entraînement.
+- Scoreur hybride : forme dans l'espace appris, rythme/complétude/amplitude sur les angles (sinon l'hésitation devient invisible : 9/10 → 0/10).
+- Premier essai sur 10 signes (560 gestes), testé sur 10 autres : moins bon que la v2 sur la forme, attendu avec si peu de données. Entraînement complet (~25 000 gestes) à lancer chez Lolo. Détails : docs/ENCODER.md.
