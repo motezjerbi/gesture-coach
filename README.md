@@ -40,3 +40,13 @@ Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Banc d'essai : [docs/
 - [x] R&D phase 1b : scoreur v2 « zone normale » (code + tests, résultats synthétiques)
 - [x] R&D phase 1b : banc v2 sur les vraies données bye (5 fautes sur 8 passent à OK, caméra neutralisée)
 - [ ] R&D phase 2 : plusieurs signes, dont des signes non répétitifs
+
+## Reprendre le travail (WSL)
+Depuis PowerShell :
+```
+wsl -d Ubuntu
+cd /mnt/c/Users/user/gesture-coach
+source ~/gc-venv/bin/activate
+git pull origin claude/project-thread-qdpawd
+```
+Données : `data/raw` (train.csv + parquets), archive Kaggle complète dans `/mnt/c/Users/user/kaggle_asl`.
