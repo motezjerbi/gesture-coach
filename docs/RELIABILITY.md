@@ -79,3 +79,7 @@ Le reste ne bouge pas (détection des fautes, nuisances, refus des vidéos très
 une hésitation placée hors de cette fenêtre n'est pas vue (hésitation signalée : 91 % → 80 % en
 incluant ces vidéos longues). L'outil `active_span` reste disponible pour les vidéos personnelles,
 où la main entre souvent dans le champ avant le signe.
+
+## Scoreur v3 (précision des doigts)
+Même protocole avec `--scorer v3` : natifs 3 % de fausses fautes (garantie ≤ 5 %), index / majeur /
+pouce signalés 38 / 39 / 78 % (v2 : 31 / 36 / 59 %). Détails : [FINGERS.md](FINGERS.md).

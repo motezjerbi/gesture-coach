@@ -21,6 +21,7 @@ précédents sur le même banc d'essai. Un modèle n'est « meilleur » que s'il
 | 4 | **« Manifold expert »** par signe : zone normale des signeurs, score = position dans cette zone | CPU | à faire |
 | 5 | **Feedback explicable** : soft-DTW vers un prototype appris + attribution par articulation et par instant | CPU/GPU | à faire |
 | 6 | **Fiabilité** : ensemble de modèles + prédiction conforme → le coach peut s'abstenir | CPU | ✅ garantie vérifiée (1 % de fausses fautes) ; détection à améliorer |
+| 6b | **Précision des doigts** (v3) : courbure par doigt, chaque écart jugé à sa propre échelle | CPU | ✅ index/majeur/pouce mieux vus, garantie conservée (3 %) ; limite = variabilité des natifs |
 
 ## Le banc d'essai (phase 1), en une phrase
 On abîme volontairement de bons gestes d'une quantité connue (doigt plié de 30°, main tournée,

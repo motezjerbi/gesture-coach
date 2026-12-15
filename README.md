@@ -19,7 +19,7 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - src/benchmark.py + scripts/run_benchmark.py : banc de dégradations contrôlées (voir docs/BENCHMARK.md)
 - src/synthetic.py : mains synthétiques pour tester sans données
 - src/features.py : la main décrite par 21 angles (flexions, écartements, inclinaisons)
-- src/manifold.py : scoreur v2 « zone normale » (prototype + bande normale, 4 composantes, conseils)
+- src/manifold.py : scoreur v2 « zone normale » (prototype + bande normale, 5 composantes, conseils) et v3 « précision des doigts » (chaque doigt jugé à sa propre échelle, utilisé par coach_v2.py)
 - scripts/download_signs.py : télécharge depuis Kaggle seulement les fichiers de quelques signes
 - scripts/build_signs.py : construit data/processed/<signe>.npz pour plusieurs signes (--list, --signs, --top)
 - src/encoder.py : encodeur de gestes appris (phase 3) et scoreur hybride
@@ -30,7 +30,7 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - tests/ : tests automatiques (`python -m pytest -q`)
 
 ## Vers un modèle robuste
-Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA.md](docs/DATA.md). Encodeur : [docs/ENCODER.md](docs/ENCODER.md). Fiabilité : [docs/RELIABILITY.md](docs/RELIABILITY.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
+Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA.md](docs/DATA.md). Encodeur : [docs/ENCODER.md](docs/ENCODER.md). Fiabilité : [docs/RELIABILITY.md](docs/RELIABILITY.md). Doigts : [docs/FINGERS.md](docs/FINGERS.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Avancement
 - [x] 1-4 Environnement, Kaggle, données, inspection
@@ -43,7 +43,11 @@ Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA
 - [x] R&D phase 1 : résultats sur les vraies données bye (la DTW mesure surtout l'orientation)
 - [x] R&D phase 1b : scoreur v2 « zone normale » (code + tests, résultats synthétiques)
 - [x] R&D phase 1b : banc v2 sur les vraies données bye (5 fautes sur 8 passent à OK, caméra neutralisée)
-- [ ] R&D phase 2 : plusieurs signes, dont des signes non répétitifs
+- [x] R&D phase 2 : 20 signes réels, emplacement du poignet
+- [x] R&D phase 3 : encodeur appris + ensemble
+- [x] R&D phase 4 : coach fiable (verdict garanti, abstention, découpage)
+- [x] Précision des doigts : scoreur v3 (index/majeur/pouce mieux vus, garantie conservée)
+- [ ] Démo finale sur votre propre vidéo
 
 ## Reprendre le travail (WSL)
 Depuis PowerShell :

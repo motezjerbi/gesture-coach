@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np
 from src.compare import dtw
 from src.scorers import SingleExpertDTW, KNearestDTW, canonical
-from src.manifold import ManifoldScorer
+from src.manifold import ManifoldScorer, FingerManifoldScorer
 from src import benchmark, degradations as dg
 
 ap = argparse.ArgumentParser()
@@ -28,12 +28,12 @@ ap.add_argument("--emplacement", action="store_true",
                 help="ajoute l'emplacement du poignet (<signe>_loc.npz) aux sequences")
 ap.add_argument("--fautes-brutes", action="store_true",
                 help="flexions toujours dans le sens deja plie (ancien banc) au lieu de 'loin de la norme'")
-ap.add_argument("--scorers", default="expert,knn,v2", help="liste parmi expert,knn,v2,enc,ens")
+ap.add_argument("--scorers", default="expert,knn,v2", help="liste parmi expert,knn,v2,v3,enc,ens")
 ap.add_argument("--encodeur", default=str(ROOT / "models/encodeur.pt"), help="modele pour le scoreur enc")
 args = ap.parse_args()
 OUT = ROOT / "outputs"; OUT.mkdir(exist_ok=True)
 MAKE = {"expert": lambda: SingleExpertDTW(), "knn": lambda: KNearestDTW(k=args.k),
-        "v2": lambda: ManifoldScorer(), "v2brut": lambda: _named(ManifoldScorer(trim=False), "v2_sans_decoupe"), "enc": lambda: _enc(), "ens": lambda: _enc(ensemble=True)}
+        "v2": lambda: ManifoldScorer(), "v3": lambda: FingerManifoldScorer(), "v2brut": lambda: _named(ManifoldScorer(trim=False), "v2_sans_decoupe"), "enc": lambda: _enc(), "ens": lambda: _enc(ensemble=True)}
 
 
 def _named(s, name):

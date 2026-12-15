@@ -8,7 +8,7 @@ construit sur les autres. On mesure ensuite :
   - captures degradees (bruit fort) : % d'abstentions.
 
 Usage :
-  python scripts/evaluate_reliability.py --signs bye,bird,... [--scorer v2|ens] [--emplacement]
+  python scripts/evaluate_reliability.py --signs bye,bird,... [--scorer v2|v3|ens] [--emplacement]
 Sortie : outputs/fiabilite.md
 """
 import argparse, pathlib, sys, time
@@ -16,14 +16,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import numpy as np
 from src.scorers import canonical
-from src.manifold import ManifoldScorer
+from src.manifold import ManifoldScorer, FingerManifoldScorer
 from src.reliability import ReliableCoach
 from src.benchmark import away_sign
 from src import degradations as dg
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--signs", default="bye")
-ap.add_argument("--scorer", default="v2", choices=["v2", "ens"])
+ap.add_argument("--scorer", default="v2", choices=["v2", "v3", "ens"])
 ap.add_argument("--encodeur", default=str(ROOT / "models/encodeur.pt"))
 ap.add_argument("--emplacement", action="store_true")
 ap.add_argument("--max-refs", type=int, default=60)
@@ -38,8 +38,9 @@ CAPTURE = {"bruit_fort (0,04)": ("bruit_capteur", 0.04), "bruit_tres_fort (0,08)
 
 
 def make_scorer():
-    if args.scorer == "v2":
-        return ManifoldScorer(trim=not args.sans_decoupe)
+    if args.scorer in ("v2", "v3"):
+        cls = FingerManifoldScorer if args.scorer == "v3" else ManifoldScorer
+        return cls(trim=not args.sans_decoupe)
     from src.encoder import EnsembleScorer, load
     return EnsembleScorer(load(args.encodeur), trim=not args.sans_decoupe)
 

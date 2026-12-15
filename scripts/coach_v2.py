@@ -9,7 +9,7 @@ import argparse, pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import numpy as np
-from src.manifold import ManifoldScorer
+from src.manifold import ManifoldScorer, FingerManifoldScorer
 
 ap = argparse.ArgumentParser()
 ap.add_argument("items", nargs="+")
@@ -34,7 +34,7 @@ for item in args.items:
         if use_loc:
             seq = with_location(seq, l)
         refs = data
-    s = ManifoldScorer().fit(refs)
+    s = FingerManifoldScorer().fit(refs)
     print(f"\n=== {pathlib.Path(item).stem} ({len(seq)} images) ===")
     ok, why = s.can_judge(seq)
     if not ok:

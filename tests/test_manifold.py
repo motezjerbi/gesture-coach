@@ -52,3 +52,20 @@ def test_orientation_main_vue_mais_pas_camera():
     k = FEATURE_NAMES.index("rotation laterale")
     assert np.abs(hand_features(dg.wrist_rotation(SEQ, 30))[:, k] - f0[:, k]).mean() > np.radians(10)
     assert np.allclose(hand_features(dg.camera_roll(SEQ, 30))[:, k], f0[:, k], atol=1e-4)
+
+
+def test_v3_juge_chaque_doigt_a_sa_propre_echelle():
+    from src.manifold import FingerManifoldScorer, finger_curls
+    data = population(16, rng=0)
+    tests = dict(list(data.items())[:2]); refs = dict(list(data.items())[2:])
+    s = FingerManifoldScorer().fit(refs)
+    assert len(s.train_badness) == len(refs) and s.loc_scale.shape == (len(FEATURE_NAMES) - 2 + 5,)
+    assert finger_curls(np.zeros((4, 22))).shape == (4, 5)
+    for g in tests.values():
+        b0 = s.badness(g)
+        assert s.badness(dg.finger_flexion(g, 60, finger="index", sign=1.0)) > b0 + 1
+        assert abs(s.badness(dg.camera_roll(g, 30)) - b0) < 1e-3       # nuisance : inchange
+    rep = s.finger_report(dg.finger_flexion(tests["synth_00"], 60, finger="index", sign=1.0))
+    assert max(rep, key=lambda n: rep[n][0]) == "index" and rep["index"][1] > 0
+    assert any(t.startswith("index : trop plie") for t in s.explain(
+        dg.finger_flexion(tests["synth_00"], 60, finger="index", sign=1.0)))

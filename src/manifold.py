@@ -233,3 +233,97 @@ class ManifoldScorer(Scorer):
                 "amplitude": "amplitude du mouvement differente de la normale"}
         tips += [f"{msgs[k]} ({cz[k]:.1f} sigma)" for k in msgs if cz[k] > 2]
         return tips
+
+
+# ---------------------------------------------------------------------------------------------
+# v3 : precision des doigts
+# ---------------------------------------------------------------------------------------------
+FINGER_LABELS = ["pouce", "index", "majeur", "annulaire", "auriculaire"]
+
+
+def finger_curls(f):
+    """Courbure totale de chaque doigt (somme de ses 3 flexions) : (..., F) -> (..., 5).
+
+    Plier un doigt fait bouger ses 3 articulations dans le meme sens ; MediaPipe, lui,
+    repartit souvent mal la flexion entre les articulations. La somme est donc plus stable
+    entre signeurs que chaque articulation (majeur : 30 deg au lieu de 37, auriculaire 35 au lieu de 46)."""
+    return f[..., :15].reshape(*f.shape[:-1], 5, 3).sum(-1)
+
+
+class FingerManifoldScorer(ManifoldScorer):
+    """Zone normale v3 : la 'faute locale' est jugee doigt par doigt, chacun a sa propre echelle.
+
+    Probleme mesure (v2) : la faute locale prenait l'angle le plus hors-norme, en nombre de sigma.
+    Mais certains angles (bout des doigts, majeur...) sont naturellement tres variables : chez
+    un natif, l'un d'eux est presque toujours le 'pire', et un index plie de 45 deg ne depasse
+    pas ce bruit de fond.
+    v3 : (1) on ajoute la courbure totale de chaque doigt ; (2) chaque ecart (24 angles + 5
+    courbures) est compare a la distribution du MEME ecart chez les natifs (leave-one-out),
+    puis on prend le pire. Un doigt ne ressort que s'il est inhabituel POUR CE DOIGT.
+    Ne modifie que la composante 'faute_locale' ; le reste est identique a v2.
+    """
+    name = "zone_normale_v3"
+
+    def _fit(self):
+        super()._fit()
+        self.mu_c, self.sd_c = self._band(finger_curls(self._A))
+
+    def _local_vector(self, f, mu, sd, mu_c, sd_c, path):
+        """Ecart RMS (en sigma, le long de l'alignement) de chaque angle puis de chaque doigt."""
+        i, j = np.array(path).T
+        r = np.sqrt((((f[i] - mu[j]) / sd[j]) ** 2).mean(0))
+        fc = finger_curls(f)
+        rc = np.sqrt((((fc[i] - mu_c[j]) / sd_c[j]) ** 2).mean(0))
+        return np.concatenate([r, rc])
+
+    def _components(self, f, mu, sd, amp_ref, mu_c=None, sd_c=None):
+        mu_c = self.mu_c if mu_c is None else mu_c
+        sd_c = self.sd_c if sd_c is None else sd_c
+        c = super()._components(f, mu, sd, amp_ref)
+        _, path = align(_z_cost(f, mu, sd))
+        v = self._local_vector(f, mu, sd, mu_c, sd_c, path)
+        self._last_local = v
+        if getattr(self, "loc_center", None) is not None:
+            c[1] = ((v - self.loc_center) / self.loc_scale).max()
+        return c
+
+    def _train_badness(self):
+        K = len(self._feats)
+        self.loc_center = None
+        bands = []
+        for k, f in enumerate(self._feats):                       # leave-one-out
+            A_k = self._A[np.arange(K) != k]
+            mu, sd = self._band(A_k)
+            mu_c, sd_c = self._band(finger_curls(A_k))
+            amp = np.median([self._amp(g) for g in self._feats if g is not f])
+            bands.append((f, mu, sd, amp, mu_c, sd_c))
+        vecs = []
+        for b in bands:                                            # 1) echelle propre a chaque ecart
+            self._components(*b)
+            vecs.append(self._last_local)
+        vecs = np.array(vecs)
+        self.loc_center = np.median(vecs, 0)
+        self.loc_scale = np.maximum(vecs.std(0), 0.1)
+        comps = np.array([self._components(*b) for b in bands])    # 2) composantes finales
+        self.center = np.median(comps, 0)
+        self.scale = np.maximum(comps.std(0), MIN_SCALE)
+        self.ref_components = comps
+        return [self._combine(c) for c in comps]
+
+    def finger_report(self, seq):
+        """Pour chaque doigt : (ecart inhabituel en sigma, sens). Sens > 0 = trop plie."""
+        f = self._feat(self._prep(seq))
+        _, path = align(_z_cost(f, self.mu, self.sd))
+        v = self._local_vector(f, self.mu, self.sd, self.mu_c, self.sd_c, path)
+        z = ((v - self.loc_center) / self.loc_scale)[-5:]
+        i, j = np.array(path).T
+        sens = ((finger_curls(f)[i] - self.mu_c[j]) / self.sd_c[j]).mean(0)
+        return {n: (float(z[k]), float(sens[k])) for k, n in enumerate(FINGER_LABELS)}
+
+    def explain(self, seq, top=3):
+        tips = super().explain(seq, top)
+        for name, (z, sens) in sorted(self.finger_report(seq).items(), key=lambda t: -t[1][0]):
+            if z > 2:
+                tips.insert(0, f"{name} : {'trop plie' if sens > 0 else 'pas assez plie'} sur l'ensemble "
+                               f"du geste (inhabituel pour ce doigt : {z:.1f} sigma)")
+        return tips

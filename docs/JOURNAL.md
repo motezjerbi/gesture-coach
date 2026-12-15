@@ -103,3 +103,9 @@
 ## Découpage de la partie active
 - Hypothèse (images immobiles avant/après le signe) vérifiée et réfutée : les vidéos Kaggle sont déjà cadrées. Vraie cause des refus : 11 % de vidéos très longues (signe répété ou lent).
 - Découpage par alignement : au-delà de 2× la durée médiane, le coach garde la fenêtre la plus proche du geste type. Natifs refusés : 22 % → 8 %, fausses fautes toujours 1 %. Effet secondaire : une hésitation hors de la fenêtre n'est pas vue sur les vidéos longues.
+
+## Précision des doigts (scoreur v3)
+- Diagnostic : entre natifs, la courbure de l'index varie de 26° et celle du majeur de 30° (pouce : 13°). Une faute de 45° reste dans la norme pour l'index et le majeur ; la « faute locale » v2 (pire angle sur 24) la noyait dans le bruit des angles naturellement variables.
+- v3 : courbure totale de chaque doigt + chaque écart jugé à sa propre échelle chez les natifs. AUC index 0,63 → 0,66, majeur 0,63 → 0,65, pouce 0,82 → 0,88 (gains significatifs, IC 90 %) ; légère baisse hésitation / geste trop petit (−0,02).
+- À 90° : index signalé 62 → 77 %, majeur 60 → 71 %, pouce 91 → 99,5 %. Natifs : 3 % de fausses fautes (garantie ≤ 5 %).
+- Écartés : bande robuste (pas mieux), une zone par variante du signe (pas significatif, calcul ×2). Détails : docs/FINGERS.md.
