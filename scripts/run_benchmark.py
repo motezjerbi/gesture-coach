@@ -21,24 +21,24 @@ from src import benchmark, degradations as dg
 ap = argparse.ArgumentParser()
 ap.add_argument("--signs", "--sign", default="bye", help="un ou plusieurs signes separes par des virgules")
 ap.add_argument("--synthetic", action="store_true")
-ap.add_argument("--n-test", type=int, default=5, help="nombre de bons gestes a degrader")
+ap.add_argument("--n-test", type=int, default=10, help="nombre de bons gestes a degrader")
 ap.add_argument("--max-refs", type=int, default=60, help="references tirees au hasard au-dela (vitesse)")
 ap.add_argument("--k", type=int, default=5)
 ap.add_argument("--emplacement", action="store_true",
                 help="ajoute l'emplacement du poignet (<signe>_loc.npz) aux sequences")
 ap.add_argument("--fautes-brutes", action="store_true",
                 help="flexions toujours dans le sens deja plie (ancien banc) au lieu de 'loin de la norme'")
-ap.add_argument("--scorers", default="expert,knn,v2", help="liste parmi expert,knn,v2,enc")
+ap.add_argument("--scorers", default="expert,knn,v2", help="liste parmi expert,knn,v2,enc,ens")
 ap.add_argument("--encodeur", default=str(ROOT / "models/encodeur.pt"), help="modele pour le scoreur enc")
 args = ap.parse_args()
 OUT = ROOT / "outputs"; OUT.mkdir(exist_ok=True)
 MAKE = {"expert": lambda: SingleExpertDTW(), "knn": lambda: KNearestDTW(k=args.k),
-        "v2": lambda: ManifoldScorer(), "enc": lambda: _enc()}
+        "v2": lambda: ManifoldScorer(), "enc": lambda: _enc(), "ens": lambda: _enc(ensemble=True)}
 
 
-def _enc():
-    from src.encoder import EncoderScorer, load as load_enc
-    return EncoderScorer(load_enc(args.encodeur))
+def _enc(ensemble=False):
+    from src.encoder import EncoderScorer, EnsembleScorer, load as load_enc
+    return (EnsembleScorer if ensemble else EncoderScorer)(load_enc(args.encodeur))
 
 
 def load(sign):

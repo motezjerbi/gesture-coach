@@ -166,7 +166,7 @@ def save(model, path, meta=None):
 
 
 def load(path):
-    ck = torch.load(path, map_location="cpu", weights_only=False)
+    ck = torch.load(path, map_location="cpu", weights_only=True)   # pas de code arbitraire
     model = GestureEncoder(ck["n_in"], ck["dim"], ck["layers"])
     model.load_state_dict(ck["state"])
     model.eval()
@@ -239,9 +239,9 @@ class EncoderScorer(ManifoldScorer):
             amp = np.median([self._amp(g) for i, g in enumerate(self._feats) if i != k])
             comps.append(self._hybrid(self._feats[k], self._efeats[k], (mu, sd), (emu, esd), amp))
         comps = np.array(comps)
-        from src.manifold import MIN_SCALE
+        import src.manifold as mf
         self.center = np.median(comps, 0)
-        self.scale = np.maximum(comps.std(0), MIN_SCALE)
+        self.scale = np.maximum(comps.std(0), mf.MIN_SCALE)
         self.ref_components = comps
         return [self._combine(c) for c in comps]
 
@@ -260,3 +260,32 @@ class EncoderScorer(ManifoldScorer):
 
     def explain(self, seq, top=3):
         raise NotImplementedError("explications : utiliser ManifoldScorer (angles lisibles)")
+
+
+class EnsembleScorer(EncoderScorer):
+    """Ensemble v2 + encodeur : toutes les composantes des deux modeles, chacune comparee
+    aux references, puis combinees. La forme est jugee DEUX fois (angles lisibles et espace
+    appris) : un geste doit etre normal pour les deux."""
+    name = "ensemble_v2_v3"
+    COMPONENTS = ["forme", "faute_locale", "rythme", "completude", "amplitude",
+                  "forme_apprise", "faute_locale_apprise"]
+
+    def _hybrid(self, seq_angles, seq_emb, band_angles, band_emb, amp_ref):
+        c = self._components(seq_angles, band_angles[0], band_angles[1], amp_ref)
+        ce = self._components(seq_emb, band_emb[0], band_emb[1], 1.0)
+        return np.concatenate([c, ce[:2]])
+
+    def _train_badness(self):
+        import src.manifold as mf
+        old = mf.MIN_SCALE
+        mf.MIN_SCALE = np.concatenate([old, old[:2]])
+        try:
+            return super()._train_badness()
+        finally:
+            mf.MIN_SCALE = old
+
+    def components_z(self, seq):
+        from src.scorers import canonical
+        s = canonical(seq)
+        c = self._hybrid(self._feat(s), self._embed(s), (self.mu, self.sd), (self.emu, self.esd), self.amp_ref)
+        return dict(zip(self.COMPONENTS, (c - self.center) / self.scale))

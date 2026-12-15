@@ -111,18 +111,39 @@ def to_markdown(summary):
     return "\n".join(lines)
 
 
+def _boot_ci(values, stat=np.mean, n=2000, seed=0):
+    """Intervalle de confiance a 90 % par bootstrap sur les signes."""
+    v = np.asarray(values, float)
+    rng = np.random.default_rng(seed)
+    b = [stat(v[rng.integers(0, len(v), len(v))]) for _ in range(n)]
+    return np.percentile(b, 5), np.percentile(b, 95)
+
+
 def aggregate_markdown(summaries):
-    """summaries : {signe: summarize(...)} -> tableau moyen + nombre de signes 'OK'."""
+    """summaries : {signe: summarize(...)} -> tableau moyen + nombre de signes 'OK'.
+
+    Entre crochets : intervalle de confiance a 90 % (bootstrap sur les signes). Deux scoreurs
+    dont les intervalles se chevauchent largement ne sont pas departages par ce banc."""
     groups = {}
     for summ in summaries.values():
         for l in summ:
             groups.setdefault((l["scoreur"], l["degradation"], l["type"]), []).append(l)
     n = len(summaries)
-    lines = ["| scoreur | degradation | type | spearman | effet (σ) | chute /100 | derive (σ) | derive /100 | signes OK |",
+    lines = ["| scoreur | degradation | type | spearman | effet (σ) [IC 90 %] | chute /100 | derive (σ) | derive /100 [IC 90 %] | signes OK [IC 90 %] |",
              "|---|---|---|---|---|---|---|---|---|"]
     f = lambda ls, k: f"{np.mean([l[k] for l in ls]):.2f}" if k in ls[0] else ""
+
+    def fci(ls, k, fmt="{:.2f}"):
+        if k not in ls[0]:
+            return ""
+        v = [l[k] for l in ls]
+        lo, hi = _boot_ci(v)
+        return f"{fmt.format(np.mean(v))} [{fmt.format(lo)}-{fmt.format(hi)}]"
+
     for (sc, name, kind), ls in groups.items():
-        ok = sum(verdict(l) == "OK" for l in ls)
-        lines.append(f"| {sc} | {name} | {kind} | {f(ls, 'spearman')} | {f(ls, 'effet')} | "
-                     f"{f(ls, 'chute_score')} | {f(ls, 'derive')} | {f(ls, 'derive_score')} | {ok}/{n} |")
+        oks = [float(verdict(l) == "OK") for l in ls]
+        lo, hi = _boot_ci(oks, np.sum)
+        lines.append(f"| {sc} | {name} | {kind} | {f(ls, 'spearman')} | {fci(ls, 'effet')} | "
+                     f"{f(ls, 'chute_score')} | {f(ls, 'derive')} | {fci(ls, 'derive_score', '{:.1f}')} | "
+                     f"{int(sum(oks))}/{n} [{lo:.0f}-{hi:.0f}] |")
     return "\n".join(lines)
