@@ -125,6 +125,12 @@ main est donc écrasée en largeur par rapport à une vidéo en portrait, et ses
 | fenêtres jusqu'à 3× + la plus longue à 10 % près | 3 / 20 (abst. 10) | 3 / 11 | 9 / 27 | 33 / 51 | 6 / 19 |
 | fenêtre seulement au-delà de 3× | 4 / 21 | 6 / 22 | 12 / 37 | 28 / 58 | 7 / 29 |
 
+| passage couvrant tout le prototype (DTW sous-séquence) | 4 / 23 (abst. 9) | 6 / 29 | 11 / 41 | 23 / 57 | 8 / 31 |
+
+Geste **répété 3 fois** (aller, retour, aller), ralenti, avec pauses (cas d'un « bye » perso) :
+découpage retenu → 3 % de fautes, 19 % faute ou incertain (comme les natifs), « geste
+incomplet » au-dessus de 2 dans 12 % des cas ; sous-séquence → « incomplet » dans 32 % des cas.
+
 Aucun réglage n'est meilleur partout : le second réduit les fausses alarmes mais rate davantage
 de fautes (index 42 → 27 %), le troisième gagne sur l'hésitation et perd un peu ailleurs. On garde le réglage actuel ; les
 paramètres sont exposés (`WINDOW_RATIOS`, `WINDOW_ABOVE`, `WINDOW_TOL`).

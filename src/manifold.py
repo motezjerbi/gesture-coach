@@ -17,7 +17,7 @@ Un nouveau geste est juge sur 5 composantes, chacune comparee a ce que font les 
   - amplitude  : ampleur du mouvement par rapport aux references.
 """
 import numpy as np
-from src.compare import align, open_end_coverage
+from src.compare import align, open_end_coverage, best_window
 from src.features import hand_features, FEATURE_NAMES, active_span
 from src.scorers import Scorer, canonical
 from src.degradations import _resample
@@ -58,6 +58,7 @@ class ManifoldScorer(Scorer):
     name = "zone_normale_v2"
     WINDOW_RATIOS = (0.75, 1.0, 1.25, 1.5)     # tailles de fenetre essayees (x duree mediane)
     WINDOW_ABOVE = 2.0                          # on ne cherche une fenetre qu'au-dela de 2x la duree type
+    WINDOW_METHOD = "fenetres"                  # ou "sous_sequence" : passage qui couvre tout le prototype
     WINDOW_TOL = 0.0                            # parmi les fenetres a +TOL du meilleur cout : la plus longue
 
     def __init__(self, dba_iters=3, trim=True):
@@ -82,6 +83,15 @@ class ManifoldScorer(Scorer):
             return a0, b0
         # 2) encore trop long (signe repete...) : fenetre la plus proche du geste type
         f = self._feat(s[a0:b0])
+        if self.WINDOW_METHOD == "sous_sequence":
+            # DTW sous-sequence : le prototype est parcouru EN ENTIER, debut et fin libres dans
+            # la video -> le passage garde contient tout le geste type, a sa propre vitesse
+            a, b = best_window(_z_cost(f, self.mu, self.sd).T)
+            need = int(round(0.5 * self.median_len))
+            if b - a < need:
+                c = (a + b) // 2
+                a = max(0, min(c - need // 2, len(f) - need)); b = a + need
+            return a0 + a, a0 + b
         cands = []
         for w in {int(round(r * self.median_len)) for r in self.WINDOW_RATIOS}:
             for a in range(0, b0 - a0 - w + 1, 2):
