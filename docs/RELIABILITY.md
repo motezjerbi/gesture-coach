@@ -180,3 +180,17 @@ Le conseil « ampleur » dit maintenant dans quel sens (plus ou moins ample).
   clé (main à la bouche) étaient jetées.
 - **Correctif** (`merge_single_hand_labels`) : une seule main est suivie ; si aucune image n'a
   deux mains, toutes reçoivent l'étiquette majoritaire. Vidéo de Lolo : 108 → 146 images jugées.
+
+Comparaison avec les 80 natifs de « drink » (fichiers envoyés par Lolo) :
+- **Emplacement horizontal : écart réel.** Chez les natifs, le poignet reste à ~0,5 largeur
+  d'épaule sur le côté (90 % des natifs entre −0,65 et −0,28) ; celui de Lolo est presque au
+  centre (−0,04 à −0,13). **Hauteur** : poignet des natifs à hauteur d'épaule (~0) ; Lolo lève le coude et
+  monte le poignet jusqu'à −0,6, au niveau des yeux (on boit « pour de vrai » au lieu du petit
+  geste signé, main en C basculée près du menton).
+- **Inclinaison de la paume : écart réel.** Natifs −31 à −42°, Lolo +30° (écart-type 32°).
+- **Limite découverte** : sur une vidéo longue, le coach juge le passage le plus ressemblant
+  (ici la montée de la main, images 30 à 56 : conforme). Les passages main à la bouche
+  (images 70 à 120) sortent « incertain » (p = 0,07 à 0,13 ; main trop haute, majeur trop incliné).
+  Le passage choisi est donc **optimiste**, et la garantie (calibrée sur des clips courts)
+  ne couvre pas ce choix. Piste : juger toute la partie active, ou le pire passage, et
+  recommander des vidéos courtes (un seul signe, ~1 s).
