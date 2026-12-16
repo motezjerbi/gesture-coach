@@ -33,9 +33,15 @@ def show_result(res, seq, pack):
     c2.metric("p-valeur", f"{res['p']:.2f}", help="Faute si ≤ 0,05 ; incertain si ≤ 0,20 ; sinon conforme.")
     if res["fenetre"]:
         a, b, n = res["fenetre"]
-        st.info(f"Votre vidéo contient {n} images utiles ; un geste type en dure environ "
-                f"{res['duree_type']:.0f}. Le coach a retiré les moments où la main est immobile "
-                f"(avant et après le signe) et a jugé les images {a + 1} à {b}.")
+        if res["n_passages"] > 1:
+            st.info(f"Votre vidéo contient {n} images utiles ; un geste type en dure environ "
+                    f"{res['duree_type']:.0f}. Le coach a retiré les moments où la main est immobile, "
+                    f"puis a jugé **tout le geste**, découpé en {res['n_passages']} passages. Les conseils "
+                    f"et le dessin viennent du passage le moins réussi (images {a + 1} à {b}).")
+        else:
+            st.info(f"Votre vidéo contient {n} images utiles ; un geste type en dure environ "
+                    f"{res['duree_type']:.0f}. Le coach a retiré les moments où la main est immobile "
+                    f"(avant et après le signe) et a jugé les images {a + 1} à {b}.")
     if res["statut"] == "conforme":
         st.markdown("**À surveiller** (un seul aspect un peu hors norme ne suffit pas à faire une faute : "
                     "le coach juge l'ensemble du geste)")
@@ -55,7 +61,8 @@ def show_result(res, seq, pack):
     a.pyplot(al.bar_figure({n.capitalize(): v for n, v in res["doigts"].items()}, "Chaque doigt"))
     b.pyplot(al.bar_figure(res["composantes"], "Les 5 aspects du geste"))
     st.markdown("**Votre main comparée à un natif proche** (sur les images jugées, alignées dans le temps)")
-    st.pyplot(al.hand_figure(seq, al.nearest_native(pack["coach"], seq), pack["coach"]))
+    part = seq[res["partie"][0]:res["partie"][1]]
+    st.pyplot(al.hand_figure(part, al.nearest_native(pack["coach"], part), pack["coach"]))
 
 
 # ---------------- barre de gauche ----------------
@@ -66,7 +73,7 @@ if not signs:
     st.stop()
 sign = st.sidebar.selectbox("Signe à travailler", signs, index=signs.index("bye") if "bye" in signs else 0)
 use_loc = st.sidebar.checkbox("Tenir compte de la position de la main par rapport au corps", value=True)
-with st.spinner(f"Construction du coach pour « {sign} » (une seule fois, ~30 s)…"):
+with st.spinner(f"Construction du coach pour « {sign} » (une seule fois, ~1 min)…"):
     pack = get_coach(sign, use_loc)
 st.sidebar.success(f"Coach prêt : {pack['n_refs']} gestes de natifs appris.")
 st.sidebar.caption("Verdict : ✅ conforme · 🟡 incertain · ❌ faute probable · ⚪ pas de note "

@@ -131,3 +131,7 @@
 ## Vidéo « drink » de Lolo
 - Vraie bouteille utilisée : main non détectée pendant qu'on boit (46 images), le coach jugeait l'ouverture du bouchon. Nouveau garde-fou : pas de note si la main disparaît longtemps au milieu de la vidéo. Rappel : les signes se font à vide.
 - « drink » refait à vide : MediaPipe changeait l'étiquette gauche/droite de la main devant la bouche, 38 images jetées. Corrigé (étiquette unique si une seule main est suivie).
+
+## Juger le geste en entier
+- Demande de Lolo après « drink » : ne plus juger seulement le meilleur passage. Trois variantes mesurées ; retenue : moyenne de tous les passages, calibrée sur des natifs jamais vus mis au format vidéo perso.
+- Détection sur vidéos longues : hésitation 52 → 99 %, index 31 → 41 %, faute sur 1 répétition sur 3 : 11 → 21 %. Fausses fautes sur bons gestes longs 5,1 % en moyenne (5 % promis, garantie désormais empirique sur ces vidéos). « drink » de Lolo : incertain (p = 0,15). Détails : docs/RELIABILITY.md.

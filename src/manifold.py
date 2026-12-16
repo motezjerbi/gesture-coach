@@ -103,6 +103,23 @@ class ManifoldScorer(Scorer):
         _, a, b = max((c for c in cands if c[0] <= best * (1 + self.WINDOW_TOL)), key=lambda c: (c[2] - c[1], -c[0]))
         return a0 + a, a0 + b
 
+    def passages(self, s, length=1.25, stride=0.5):
+        """Pour juger TOUT le geste : la partie active (pauses retirees) decoupee en passages de
+        `length` x la duree type, qui se chevauchent (pas de `stride` x leur longueur) et couvrent
+        tout, du premier au dernier image. Une seule passage si le geste est court."""
+        n = len(s)
+        if not self.trim or getattr(self, "mu", None) is None or n <= 1.5 * self.median_len:
+            return [(0, n)]
+        a0, b0 = active_span(s, min_len=max(6, int(0.75 * self.median_len)))
+        if b0 - a0 <= self.WINDOW_ABOVE * self.median_len:
+            return [(a0, b0)]
+        w = int(round(length * self.median_len))
+        step = max(1, int(round(stride * w)))
+        starts = list(range(a0, b0 - w + 1, step))
+        if starts[-1] + w < b0:
+            starts.append(b0 - w)
+        return [(a, a + w) for a in starts]
+
     def can_judge(self, seq, min_frac=0.3, min_frames=6):
         """Garde-fou : refuse de noter un geste trop court pour etre juge (detection ratee,
         video coupee). Retourne (ok, raison)."""

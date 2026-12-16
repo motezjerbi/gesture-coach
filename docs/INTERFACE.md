@@ -23,7 +23,7 @@ streamlit run app.py
 Puis ouvrez **http://localhost:8501** dans votre navigateur Windows (Chrome, Edge…).
 Pour arrêter : revenez dans le terminal et appuyez sur `Ctrl + C`.
 
-La première fois qu'on choisit un signe, le coach se construit (~30 s). Ensuite c'est immédiat.
+La première fois qu'on choisit un signe, le coach se construit (~1 min). Ensuite c'est immédiat.
 
 ## Ce qu'on peut faire
 **Barre de gauche** : choisir le signe (les 20 signes de `data/processed`).
@@ -57,8 +57,9 @@ On peut aussi déposer un fichier `.parquet` déjà extrait.
 - **À corriger / À surveiller** : seulement les écarts au-dessus de 2 (inhabituels). Les petits
   écarts (sous 2, fréquents chez les natifs) sont rangés dans un menu repliable. Un seul aspect un
   peu hors norme ne fait pas une faute : le verdict juge l'ensemble du geste.
-- **Passage jugé** : si la vidéo est longue, le coach retire la main immobile avant et après le
-  signe et indique quelles images il a jugées.
+- **Geste entier** : si la vidéo est longue, le coach retire la main immobile avant et après le
+  signe, puis juge **tout le geste** par passages ; les conseils et le dessin viennent du passage
+  le moins réussi.
 - **Chaque doigt** et **les 5 aspects du geste** : 0 = typique, au-delà de 2 (ligne pointillée)
   = inhabituel.
 - **Dessin** : votre main (rouge) et le natif le plus proche (bleu) au début, au milieu et à la fin

@@ -97,14 +97,19 @@ def judge(coach, seq):
     if r["statut"] == "abstention":
         return out
     s = coach.scorer
-    out["a_corriger"], out["legers"] = split_tips(s.explain(seq, top=4))
-    a, b = s.window(seq)
+    # partie a expliquer : le passage le MOINS reussi si tout le geste a ete juge par passages,
+    # sinon la partie jugee (pauses retirees)
+    a, b = r.get("passage") or s.window(seq)
+    part = seq[a:b]
+    out["partie"] = (a, b)
     out["fenetre"] = (a, b, len(seq)) if (b - a) < len(seq) else None
+    out["n_passages"] = r.get("n_passages", 1)
+    out["a_corriger"], out["legers"] = split_tips(s.explain(part, top=4))
     out["duree_type"] = s.median_len
-    out["doigts"] = {n: z for n, (z, _) in s.finger_report(seq).items()}
-    out["composantes"] = {COMPONENT_LABELS[k]: v for k, v in s.components_z(seq).items()}
-    # part des natifs (references) dont le geste est encore plus eloigne de la norme
-    out["natifs_plus_loin"] = float(np.mean(np.asarray(coach.cal) >= s.badness(seq)))
+    out["doigts"] = {n: z for n, (z, _) in s.finger_report(part).items()}
+    out["composantes"] = {COMPONENT_LABELS[k]: v for k, v in s.components_z(part).items()}
+    # part des natifs dont le geste est encore plus eloigne de la norme : 1 - p conforme environ
+    out["natifs_plus_loin"] = float(r["p"])
     return out
 
 

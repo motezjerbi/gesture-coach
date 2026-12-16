@@ -30,3 +30,20 @@ def test_coach_abstient_sur_video_tres_bruitee():
     assert coach.judge(dg.jitter(g, 0.08, 0))["statut"] == "abstention"
     assert coach.judge(g[:3])["statut"] == "abstention"            # trop court
     assert coach.judge(dg.hesitation(g, 0.8))["statut"] in {"faute", "incertain"}
+
+
+def test_geste_entier_juge_par_passages():
+    from src.reliability import ReliableCoach, long_version
+    from src.manifold import FingerManifoldScorer
+    from src.synthetic import population
+    data = population(24, rng=0)
+    keys = list(data)
+    coach = ReliableCoach(FingerManifoldScorer()).fit({k: data[k] for k in keys[3:]})
+    assert coach.cal_long is not None and len(coach.cal_long) > 20
+    g = data[keys[0]]
+    x = long_version(g, np.random.default_rng(1))
+    r = coach.judge(x)
+    assert r["n_passages"] > 1 and r["passage"] is not None
+    assert coach.judge(g)["n_passages"] == 1               # geste court : juge d'un bloc
+    old = ReliableCoach(FingerManifoldScorer(), mode="meilleur").fit({k: data[k] for k in keys[3:]})
+    assert old.cal_long is None and old.judge(x)["n_passages"] == 1

@@ -194,3 +194,50 @@ Comparaison avec les 80 natifs de « drink » (fichiers envoyés par Lolo) :
   Le passage choisi est donc **optimiste**, et la garantie (calibrée sur des clips courts)
   ne couvre pas ce choix. Piste : juger toute la partie active, ou le pire passage, et
   recommander des vidéos courtes (un seul signe, ~1 s).
+
+## Juger le geste en entier (et plus seulement le meilleur passage)
+**Problème** (vidéo « drink » de Lolo) : sur une vidéo longue, le coach jugeait le passage le plus
+ressemblant au geste type : un verdict optimiste.
+
+**Méthode retenue** (`ReliableCoach(mode="entier")`, par défaut) :
+1. pauses retirées, puis toute la partie active découpée en **passages** de 1,25× la durée type,
+   qui se chevauchent de moitié et couvrent tout le geste (`ManifoldScorer.passages`) ;
+2. note du geste entier = **moyenne** des notes des passages ; conseils et dessin tirés du
+   passage le moins réussi ;
+3. **calibration dédiée** : la p-valeur compare cette note à celle de natifs **jamais vus** par
+   le coach (validation croisée en 3 parts), mis au format vidéo perso (ralentis 0,35 à 0,9×,
+   faits 1 à 3 fois, pauses avant/après, 3 versions par natif). Un clip court reste jugé d'un bloc
+   avec la calibration habituelle.
+
+**Variantes écartées (mesurées)** : pire passage avec correction de Bonferroni (garantie tenue
+mais aveugle : avec ~80 natifs, la plus petite p-valeur possible est 1/81, donc presque jamais « faute » ;
+« drink » p = 0,84) ; moyenne des passages calibrée sur les clips courts (garantie cassée :
+bons gestes lents classés « faute » 8 à 10 %, car un passage coupé au hasard ne ressemble pas à
+un clip de natif).
+
+**Mesure** (20 signes, natifs mis de côté, % faute / % faute ou incertain) :
+
+| cas | meilleur passage (avant) | geste entier (retenu) |
+|---|---|---|
+| natifs | 3,7 / 19,6 | 4,7 / 21,5 |
+| BON ralenti ×2,5 + pauses | 3,9 / 14,7 | 5,9 / 22,1 |
+| BON répété 3 fois + pauses | 2,5 / 9,8 | 4,4 / 15,7 |
+| BON vitesse ×0,5 | 3,9 / 17,2 | 4,9 / 24,0 |
+| index 45° lent + pauses | 9,3 / 31,4 | 12,7 / **41,2** |
+| pouce 45° lent + pauses | 25,5 / 72,1 | 31,4 / **79,9** |
+| rotation 30° lent + pauses | 4,9 / 25,5 | 7,4 / **33,3** |
+| hésitation lent + pauses | 31,4 / 52,0 | 62,3 / **99,5** |
+| hésitation (clip court) | 45,1 / 82,8 | 56,4 / **96,1** |
+| inachevé lent + pauses | 6,4 / 21,1 | 7,8 / 25,0 |
+| faute d'index sur 1 répétition sur 3 | 2,5 / 11,3 | 4,4 / **20,6** |
+
+**Lecture.** L'ancien mode était trop prudent sur les vidéos longues (« faute ou incertain »
+9 à 17 % pour un seuil prévu de 20 %) : il ratait des fautes. Le nouveau mode est **calibré au niveau
+prévu** (15 à 24 %, pour 20 % attendus) et détecte nettement mieux. Fausses « fautes » sur bons gestes longs :
+4,4 à 5,9 % (5,1 % en moyenne, 31 sur 612) pour 5 % promis. Cet écart reste dans le bruit de mesure (±1,5 point), mais
+la garantie n'est plus strictement mathématique sur les vidéos longues : elle repose sur des
+natifs mis au format vidéo perso par simulation.
+Vidéos de Lolo : « bye » conforme (p = 0,52) ; « drink » **incertain** (p = 0,15 ; main trop haute,
+doigts trop inclinés, comme l'analyse manuelle). Contrôle : la vidéo « drink » jugée comme « bye »
+→ faute probable (p = 0,01).
+Coût : construire le coach d'un signe prend ~1 min au lieu de ~30 s (calibration en plus).
