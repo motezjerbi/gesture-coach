@@ -110,6 +110,13 @@ def judge(coach, seq):
 
 def seq_from_parquet(path, use_loc=True):
     """Parquet (Kaggle ou video perso) -> sequence prete pour le coach, et emplacement connu ?"""
+    import pandas as pd
+    from src.video import merge_single_hand_labels
+    df = pd.read_parquet(path)
+    fixed = merge_single_hand_labels(df)
+    if not fixed.type.equals(df.type):           # etiquettes gauche/droite instables : corrigees
+        path = pathlib.Path(str(path)).with_name(pathlib.Path(str(path)).stem + "_main_unique.parquet")
+        fixed.to_parquet(path)
     hand, loc, _ = load_hand_and_location(path)
     has_loc = bool(np.isfinite(loc).all()) and len(loc) > 0
     seq = with_location(hand, loc) if (use_loc and has_loc) else hand

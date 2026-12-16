@@ -72,4 +72,17 @@ def video_to_dataframe(video, progress=None):
     cap.release()
     hand_lm.close(); pose_lm.close()
     cols = ["frame", "type", "landmark_index", "x", "y", "z"]
-    return pd.DataFrame(rows, columns=cols), f, with_hand
+    return merge_single_hand_labels(pd.DataFrame(rows, columns=cols)), f, with_hand
+
+
+def merge_single_hand_labels(df):
+    """Une seule main suivie (num_hands=1), mais MediaPipe change parfois l'etiquette gauche/droite
+    d'une image a l'autre (main tournee, devant le visage). Sans correction, les images de l'autre
+    etiquette etaient jetees : sur la video 'drink' de Lolo, 38 images au moment ou la main est a la
+    bouche. Si aucune image ne contient deux mains, toutes recoivent l'etiquette majoritaire."""
+    hands = df.type.isin(["left_hand", "right_hand"])
+    if not hands.any() or df[hands].groupby("frame").type.nunique().max() > 1:
+        return df
+    df = df.copy()
+    df.loc[hands, "type"] = df[hands].type.value_counts().idxmax()
+    return df

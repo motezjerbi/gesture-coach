@@ -172,3 +172,11 @@ Le conseil « ampleur » dit maintenant dans quel sens (plus ou moins ample).
   un verre), qu'on bascule vers la bouche. Un objet réel cache les doigts.
 - **Correctif** : si la main disparaît plus de max(10 images, la moitié d'un geste type) au
   milieu de la vidéo, le coach ne note pas (« ⚪ ») et explique pourquoi (`detection_gaps`).
+
+## Cas réel : « drink » refait à vide
+- 185 images, main détectée sur 146, mais étiquetée « gauche » sur 108 et « droite » sur 38 :
+  la **même main** (positions continues), dont MediaPipe change l'étiquette quand elle passe
+  devant la bouche. Le coach ne gardait que l'étiquette majoritaire : les 38 images du moment
+  clé (main à la bouche) étaient jetées.
+- **Correctif** (`merge_single_hand_labels`) : une seule main est suivie ; si aucune image n'a
+  deux mains, toutes reçoivent l'étiquette majoritaire. Vidéo de Lolo : 108 → 146 images jugées.

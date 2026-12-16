@@ -130,3 +130,4 @@
 
 ## Vidéo « drink » de Lolo
 - Vraie bouteille utilisée : main non détectée pendant qu'on boit (46 images), le coach jugeait l'ouverture du bouchon. Nouveau garde-fou : pas de note si la main disparaît longtemps au milieu de la vidéo. Rappel : les signes se font à vide.
+- « drink » refait à vide : MediaPipe changeait l'étiquette gauche/droite de la main devant la bouche, 38 images jetées. Corrigé (étiquette unique si une seule main est suivie).
