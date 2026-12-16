@@ -116,6 +116,22 @@ def seq_from_parquet(path, use_loc=True):
     return canonical(seq), has_loc
 
 
+def detection_gaps(path):
+    """Images ou la main n'a PAS ete detectee, entre la premiere et la derniere detection.
+    Le coach colle les images detectees bout a bout : un grand trou au milieu (main cachee par un
+    objet, sortie du cadre) fait juger un geste qui n'a jamais eu lieu.
+    Retourne (plus long trou en images, debut du trou, fin du trou)."""
+    import pandas as pd
+    df = pd.read_parquet(path)
+    hands = df[df.type.isin(["left_hand", "right_hand"])].dropna(subset=["x"])
+    frames = np.sort(hands.frame.unique())
+    if len(frames) < 2:
+        return 0, None, None
+    d = np.diff(frames)
+    k = int(np.argmax(d))
+    return int(d[k] - 1), int(frames[k] + 1), int(frames[k + 1] - 1)
+
+
 def judged_part(coach, seq):
     """La partie de la sequence que le coach a reellement jugee (pauses retirees)."""
     a, b = coach.scorer.window(seq)

@@ -127,3 +127,6 @@
 ## Vidéo de Lolo analysée image par image
 - Pas de miroir, forme de main typique. Cause du « geste incomplet » : ~4 allers-retours en 3,6 s contre ~0,7 s chez les natifs ; le découpage gardait la fenêtre la plus courte (un demi-mouvement).
 - Correctif : parmi les fenêtres presque aussi bonnes (à 20 % près), la plus longue. Vidéo de Lolo : conforme (p = 0,45), « incomplet » 0. Fausses alarmes sur longues vidéos 23 → 15 %. Détails : docs/RELIABILITY.md.
+
+## Vidéo « drink » de Lolo
+- Vraie bouteille utilisée : main non détectée pendant qu'on boit (46 images), le coach jugeait l'ouverture du bouchon. Nouveau garde-fou : pas de note si la main disparaît longtemps au milieu de la vidéo. Rappel : les signes se font à vide.

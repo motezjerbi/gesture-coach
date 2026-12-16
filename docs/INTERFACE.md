@@ -46,6 +46,8 @@ On peut aussi déposer un fichier `.parquet` déjà extrait.
 - Un seul « bye » court, comme les natifs (environ 1 seconde, 1 ou 2 allers-retours).
 - Téléphone posé et immobile, haut du corps visible (épaules), main à hauteur d'épaule.
 - Portrait ou paysage, peu importe.
+- Les signes se font **à vide** : pas d'objet dans la main (pour « drink », main en C comme si
+  elle tenait un verre). Un objet cache les doigts et le coach refuse de noter.
 
 ## Lire le résultat
 - **Verdict** : ✅ conforme · 🟡 incertain (refaites le geste) · ❌ faute probable · ⚪ pas de note

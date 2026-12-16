@@ -29,3 +29,11 @@ def test_conseils_tries_et_lisibles():
                                   "index : trop plie sur l'ensemble du geste (inhabituel pour ce doigt : 2.4 sigma)"])
     assert fort == ["Index : trop plié sur l'ensemble du geste (écart 2,4 ; normal jusqu'à 2)"]
     assert legers == ["Emplacement vertical : main trop haute en fin de geste (écart 1,5 ; normal jusqu'à 2)"]
+
+
+def test_trou_de_detection_au_milieu(tmp_path):
+    import pandas as pd
+    rows = [dict(frame=f, type="right_hand", landmark_index=i, x=0.5, y=0.5, z=0.0)
+            for f in list(range(0, 20)) + list(range(60, 80)) for i in range(21)]
+    pd.DataFrame(rows).to_parquet(tmp_path / "v.parquet")
+    assert al.detection_gaps(tmp_path / "v.parquet") == (40, 20, 59)

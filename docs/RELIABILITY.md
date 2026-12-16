@@ -161,3 +161,14 @@ détection sur l'index et l'inachevé. Vidéo de Lolo : conforme, p = 0,45, « i
 un mouvement plus ample que chez les natifs (2,1) et une main un peu haute (1,5 à 1,8).
 Autre réglage testé (fenêtres de 1 à 2× la durée type) : résultats proches, natifs à 4,2 %.
 Le conseil « ampleur » dit maintenant dans quel sens (plus ou moins ample).
+
+## Cas réel : vidéo « drink » de Lolo
+- 180 images, main détectée sur 97 seulement : images 16 à 72 (on attrape la bouteille, on
+  ouvre le bouchon) et 118 à 157 (on la referme). **Pendant qu'on boit (images 73 à 117), la main
+  autour de la bouteille n'est pas détectée.**
+- Le coach collait les images détectées bout à bout : il a jugé l'ouverture du bouchon, pas le
+  geste « boire ». Les remarques (pouce, paume inclinée, dessin mal superposé) venaient de là.
+- En langue des signes, « drink » se fait **à vide** : main en forme de C (comme si elle tenait
+  un verre), qu'on bascule vers la bouche. Un objet réel cache les doigts.
+- **Correctif** : si la main disparaît plus de max(10 images, la moitié d'un geste type) au
+  milieu de la vidéo, le coach ne note pas (« ⚪ ») et explique pourquoi (`detection_gaps`).
