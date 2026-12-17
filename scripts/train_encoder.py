@@ -29,7 +29,7 @@ args = ap.parse_args()
 
 proc = ROOT / "data/processed"
 if args.all:
-    signs = sorted(p.stem for p in proc.glob("*.npz") if not p.stem.endswith("_loc"))
+    signs = sorted(p.stem for p in proc.glob("*.npz") if not p.stem.endswith(("_loc", "_face")))
 else:
     signs = [s for s in args.signs.split(",") if s]
 excl = set(s for s in args.exclude.split(",") if s)

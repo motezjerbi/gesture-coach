@@ -33,6 +33,8 @@ def preprocess(path):
 
 # ---------- emplacement et trajet de la main (parametres "emplacement" et "mouvement") ----------
 L_SHOULDER, R_SHOULDER = 11, 12          # indices MediaPipe Pose
+MOUTH_L, MOUTH_R = 9, 10
+THUMB_TIP, INDEX_TIP = 4, 8
 
 
 def _pose_track(df, idx, frames):
@@ -42,7 +44,7 @@ def _pose_track(df, idx, frames):
     return p.to_numpy(dtype=np.float32)
 
 
-def load_hand_and_location(path):
+def load_hand_and_location(path, face=False):
     """Retourne (main T x 21 x 3 normalisee, emplacement T x 2, nom de la main).
 
     Emplacement = position du poignet par rapport au milieu des epaules, divisee par la
@@ -50,6 +52,9 @@ def load_hand_and_location(path):
     y perpendiculaire, vers le bas ; x en miroir pour les mains gauches). C'est ce que le pretraitement de la main jette en mettant le poignet a
     l'origine : OU se fait le geste et QUEL trajet il suit.
     Si la pose est absente, l'emplacement vaut NaN (le scoreur l'ignorera).
+    face=True : retourne en plus (T, 4) = bouts du pouce puis de l'index par rapport au milieu
+    de la bouche, meme repere et meme unite (largeur des epaules). Sert a la reconnaissance :
+    beaucoup de signes ne different que par l'endroit touche pres du visage.
     """
     df = pd.read_parquet(path)
     hand = max(HANDS, key=lambda h: df[df.type == h].x.notna().sum())
@@ -67,16 +72,25 @@ def load_hand_and_location(path):
         d = ls - rs
         ang = np.arctan2(np.nanmedian(d[:, 1]), np.nanmedian(d[:, 0]))
         c, s = np.cos(-ang), np.sin(-ang)
-        loc = loc @ np.array([[c, -s], [s, c]]).T
+        R = np.array([[c, -s], [s, c]]).T
+        loc = loc @ R
+        mouth = (_pose_track(df, MOUTH_L, frames) + _pose_track(df, MOUTH_R, frames)) / 2
+        fc = np.concatenate([(arr[:, k, :2] - mouth) / (width + 1e-8) @ R for k in (THUMB_TIP, INDEX_TIP)], 1)
     else:
         loc = np.full((len(arr), 2), np.nan, dtype=np.float32)
+        fc = np.full((len(arr), 4), np.nan, dtype=np.float32)
     if hand == "left_hand":
         loc[:, 0] *= -1
+        fc[:, [0, 2]] *= -1
+    if face:
+        return normalize(arr, hand), loc.astype(np.float32), fc.astype(np.float32), hand
     return normalize(arr, hand), loc.astype(np.float32), hand
 
 
 def with_location(hand, loc):
-    """Assemble main (T, 21, 3) + emplacement (T, 2) en une sequence (T, 22, 3)."""
-    extra = np.zeros((len(hand), 1, 3), dtype=np.float32)
-    extra[:, 0, :2] = np.nan_to_num(loc)
+    """Assemble main (T, 21, 3) + emplacement (T, 2) en une sequence (T, 22, 3).
+    Avec loc (T, 2k) : k points en plus (T, 21 + k, 3), par ex. poignet + pouce + index / bouche."""
+    k = loc.shape[1] // 2
+    extra = np.zeros((len(hand), k, 3), dtype=np.float32)
+    extra[:, :, :2] = np.nan_to_num(loc).reshape(len(hand), k, 2)
     return np.concatenate([hand.astype(np.float32), extra], 1)

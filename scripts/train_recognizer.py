@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np
 from src.recognizer import Recognizer, SYNONYMS
 from src.reliability import long_version
-from src.app_logic import list_signs, load_sign
+from src.app_logic import list_signs, load_sign, load_sign_for_recognition
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--eval", action="store_true")
@@ -21,11 +21,17 @@ ap.add_argument("--seuil", type=float, default=None, help="confiance minimale ; 
 ap.add_argument("--largeur", type=float, default=2.0, help="taille du reseau (1 = petit, 2 = defaut)")
 ap.add_argument("--max-par-signe", type=int, default=None,
                 help="garder au plus N gestes par signe (entrainement plus court sur beaucoup de signes)")
+ap.add_argument("--sans-mouvement", action="store_true", help="sans direction / vitesse du poignet (comparaison)")
 ap.add_argument("--inconnus", type=int, default=4, help="signes retires pour tester le refus d'un signe inconnu")
 args = ap.parse_args()
 
 signs = [s for s in list_signs() if (ROOT / f"data/processed/{s}_loc.npz").exists()]
-data = {s: list(load_sign(s).values()) for s in signs}
+no_face = [s for s in signs if not (ROOT / f"data/processed/{s}_face.npz").exists()]
+face = not no_face
+data = {s: list((load_sign_for_recognition(s) if face else load_sign(s)).values()) for s in signs}
+if not face:
+    print(f"ATTENTION : pas de position par rapport au visage ({len(no_face)} signes sans fichier _face.npz).\n"
+          "  Pour l'ajouter, relancez d'abord scripts/build_signs.py (voir docs/RECOGNITION.md).")
 if args.max_par_signe:
     pick = np.random.default_rng(0)
     data = {s: [v[i] for i in sorted(pick.permutation(len(v))[:args.max_par_signe])] for s, v in data.items()}
@@ -48,7 +54,7 @@ if args.eval:
     syn = set(SYNONYMS) | set(SYNONYMS.values())
     unknown = list(rng.choice([s for s in signs if s not in syn], args.inconnus, replace=False))
     t = time.time()
-    rec = Recognizer.train({s: v for s, v in train.items() if s not in unknown}, epochs=args.epochs, width=args.largeur, log=None)
+    rec = Recognizer.train({s: v for s, v in train.items() if s not in unknown}, epochs=args.epochs, width=args.largeur, motion=not args.sans_mouvement, log=None)
     print(f"entraine en {time.time() - t:.0f} s (sans {', '.join(unknown)})")
     known = [s for s in signs if s not in unknown]
 
@@ -74,7 +80,7 @@ if args.eval:
         print(f"seuil {th:.1f} : signe inconnu refuse {100 * np.mean(pu < th):.0f} %, signe connu accepte {100 * np.mean(pk >= th):.0f} %")
 
 t = time.time()
-rec = Recognizer.train(data, epochs=args.epochs, width=args.largeur)
+rec = Recognizer.train(data, epochs=args.epochs, width=args.largeur, motion=not args.sans_mouvement)
 rec.threshold = args.seuil
 out = ROOT / "models/reconnaissance.pt"; out.parent.mkdir(exist_ok=True)
 rec.save(out)

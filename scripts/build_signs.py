@@ -1,10 +1,12 @@
-"""Construit data/processed/<signe>.npz (main) et <signe>_loc.npz (emplacement du poignet
-par rapport aux epaules) pour plusieurs signes, depuis train.csv.
+"""Construit data/processed/<signe>.npz (main), <signe>_loc.npz (emplacement du poignet
+par rapport aux epaules) et <signe>_face.npz (bouts du pouce et de l'index par rapport a la
+bouche, pour la reconnaissance) pour plusieurs signes, depuis train.csv.
 
 Usage :
   python scripts/build_signs.py --list                     # signes disponibles et nombre de videos
   python scripts/build_signs.py --signs hello,thankyou     # quelques signes
   python scripts/build_signs.py --top 20                   # les 20 signes les plus fournis
+  python scripts/build_signs.py --refaire --max-per-sign 400   # reconstruit les signes deja la
 Option --raw pour un autre dossier de donnees brutes (defaut : data/raw).
 """
 import argparse, pathlib, sys
@@ -18,6 +20,7 @@ ap.add_argument("--raw", default=str(ROOT / "data/raw"))
 ap.add_argument("--list", action="store_true")
 ap.add_argument("--signs", default="")
 ap.add_argument("--top", type=int, default=0)
+ap.add_argument("--refaire", action="store_true", help="reconstruire tous les signes deja dans data/processed")
 ap.add_argument("--max-per-sign", type=int, default=200)
 ap.add_argument("--min-frames", type=int, default=5)
 args = ap.parse_args()
@@ -39,20 +42,28 @@ if args.list:
     sys.exit()
 
 signs = [s for s in args.signs.split(",") if s] or list(counts.index[:args.top])
+if args.refaire:
+    signs = sorted(p.stem for p in (ROOT / "data/processed").glob("*.npz")
+                   if not p.stem.endswith(("_loc", "_face")))
+    missing = [s for s in signs if s not in counts.index]
+    if missing:
+        print(f"pas de fichiers bruts pour : {', '.join(missing)} (gardes tels quels)")
+    signs = [s for s in signs if s in counts.index]
 if not signs:
     sys.exit("Precisez --signs, --top ou --list")
 out_dir = ROOT / "data/processed"; out_dir.mkdir(parents=True, exist_ok=True)
 for sign in signs:
     rows = avail[avail.sign == sign].head(args.max_per_sign)
-    out, locs, skipped = {}, {}, 0
+    out, locs, faces, skipped = {}, {}, {}, 0
     for _, r in rows.iterrows():
-        seq, loc, _ = load_hand_and_location(r.file)
+        seq, loc, fc, _ = load_hand_and_location(r.file, face=True)
         if len(seq) < args.min_frames:
             skipped += 1; continue
         key = f"{r.participant_id}_{r.sequence_id}"
-        out[key], locs[key] = seq, loc
+        out[key], locs[key], faces[key] = seq, loc, fc
     np.savez(out_dir / f"{sign}.npz", **out)
     np.savez(out_dir / f"{sign}_loc.npz", **locs)     # emplacement du poignet / epaules
+    np.savez(out_dir / f"{sign}_face.npz", **faces)   # bouts du pouce et de l'index / bouche
     lens = [len(v) for v in out.values()]
     print(f"{sign:15s} {len(out):4d} sequences (ignorees : {skipped}), "
           f"duree mediane {np.median(lens) if lens else 0:.0f} images, "

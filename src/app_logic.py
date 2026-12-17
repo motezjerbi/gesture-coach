@@ -49,7 +49,7 @@ VERDICTS = {
 
 
 def list_signs():
-    return sorted(p.stem for p in DATA.glob("*.npz") if not p.stem.endswith("_loc"))
+    return sorted(p.stem for p in DATA.glob("*.npz") if not p.stem.endswith(("_loc", "_face")))
 
 
 def load_sign(sign, use_loc=True):
@@ -60,6 +60,23 @@ def load_sign(sign, use_loc=True):
         loc = np.load(loc_file)
         data = {k: with_location(v, loc[k]) for k, v in data.items()}
     return {k: canonical(v) for k, v in data.items()}
+
+
+def load_sign_for_recognition(sign):
+    """Sequences (T, 24, 3) : main + poignet / epaules + pouce et index / bouche, si
+    data/processed/<signe>_face.npz existe (build_signs.py recent) ; sinon (T, 22, 3)."""
+    face_file = DATA / f"{sign}_face.npz"
+    data = load_sign(sign, True)
+    if not face_file.exists():
+        return data
+    fc = np.load(face_file)
+    out = {}
+    for k, v in data.items():
+        f = np.nan_to_num(fc[k]) if k in fc else np.zeros((len(v), 4), np.float32)
+        extra = np.zeros((len(v), 2, 3), np.float32)
+        extra[:, :, :2] = f.reshape(len(v), 2, 2)
+        out[k] = np.concatenate([v, extra], 1)
+    return out
 
 
 def build_coach(sign, use_loc=True, max_refs=80, seed=0):
@@ -122,8 +139,10 @@ def seq_from_parquet(path, use_loc=True):
     if not fixed.type.equals(df.type):           # etiquettes gauche/droite instables : corrigees
         path = pathlib.Path(str(path)).with_name(pathlib.Path(str(path)).stem + "_main_unique.parquet")
         fixed.to_parquet(path)
-    hand, loc, _ = load_hand_and_location(path)
+    hand, loc, fc, _ = load_hand_and_location(path, face=True)
     has_loc = bool(np.isfinite(loc).all()) and len(loc) > 0
+    if use_loc == "visage" and has_loc:          # pour la reconnaissance : 24 points
+        return canonical(with_location(hand, np.concatenate([loc, np.nan_to_num(fc)], 1))), has_loc
     seq = with_location(hand, loc) if (use_loc and has_loc) else hand
     return canonical(seq), has_loc
 
@@ -276,7 +295,7 @@ def recognize(rec, seq, top=3):
     """Propose les signes les plus probables pour une sequence (T, 22, 3).
     -> dict(top=[(signe, proba)], sur=bool). sur=False : le meilleur signe est sous le seuil
     (signe inconnu, ambigu ou video atypique) ; l'interface le dit et laisse choisir."""
-    if rec is None or seq.shape[1] != 22:      # 22 = main + emplacement (epaules detectees)
+    if rec is None or seq.shape[1] < rec.n_points:   # emplacement (epaules) necessaire
         return None
     best, sure = rec.predict(seq, top=top)
     return dict(top=[(s, float(p)) for s, p in best], sur=bool(sure), seuil=float(rec.threshold))

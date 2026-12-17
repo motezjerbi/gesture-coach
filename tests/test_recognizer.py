@@ -42,3 +42,16 @@ def test_synonymes_appris_comme_un_seul_signe():
     rec = Recognizer.train(data, epochs=1, log=None, width=0.5)
     assert rec.signs == ["cat", "index_plie"]
     assert len(rec.proba(data["kitty"][0])) == 2
+
+
+def test_mouvement_et_points_du_visage(tmp_path):
+    data = _two_signs(8, 3)
+    data = {k: [np.concatenate([s, s[:, 21:22], s[:, 21:22]], 1) for s in v] for k, v in data.items()}
+    rec = Recognizer.train(data, epochs=1, log=None, width=0.5)
+    assert rec.motion and rec.n_points == 24
+    rec.save(tmp_path / "r.pt")
+    rec2 = Recognizer.load(tmp_path / "r.pt")
+    assert rec2.motion and rec2.n_points == 24
+    s = data["ouvert"][0]
+    assert al.recognize(rec2, s[:, :22]) is None          # il manque les points du visage
+    assert len(al.recognize(rec2, s)["top"]) == 2

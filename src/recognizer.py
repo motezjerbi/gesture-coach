@@ -53,14 +53,14 @@ def trim(seq, min_len=6):
     return seq[a:b]
 
 
-def _augment(f, rng, has_loc):
+def _augment(f, rng, n_loc):
     """Augmentations appliquees directement aux caracteristiques (angles + emplacement), deja
     calculees une fois pour toutes : bien plus rapide que de refaire les angles a chaque epoque.
     - format video perso (30 %) : geste fait 1 a 3 fois (aller, retour...) et ralenti, comme
       reliability.long_version (les pauses du debut et de la fin sont retirees par trim) ;
     - sinon vitesse 0,7-1,4 ;
-    - camera penchee : les angles de la main n'en dependent pas, seul l'emplacement du poignet
-      (2 dernieres colonnes) tourne ;
+    - camera penchee : les angles de la main n'en dependent pas, seuls les emplacements
+      (les n_loc dernieres colonnes, par paires x, y) tournent ;
     - bruit de mesure ; debut et fin coupes de 0 a 15 %."""
     if rng.random() < 0.3:
         reps = [f if r % 2 == 0 else f[::-1] for r in range(int(rng.integers(1, 4)))]
@@ -68,10 +68,11 @@ def _augment(f, rng, has_loc):
     else:
         f = dg._resample(f, len(f) / float(rng.uniform(0.7, 1.4)))
     f = f.copy()
-    if has_loc and rng.random() < 0.5:
+    if n_loc and rng.random() < 0.5:
         t = np.radians(rng.uniform(-15, 15)); c, s_ = np.cos(t), np.sin(t)
-        x, y = f[:, -2].copy(), f[:, -1].copy()
-        f[:, -2], f[:, -1] = c * x - s_ * y, s_ * x + c * y
+        for j in range(f.shape[1] - n_loc, f.shape[1], 2):
+            x, y = f[:, j].copy(), f[:, j + 1].copy()
+            f[:, j], f[:, j + 1] = c * x - s_ * y, s_ * x + c * y
     if rng.random() < 0.5:
         f += rng.normal(0, 0.03, f.shape).astype(f.dtype) * f.std(0, keepdims=True)
     n = len(f)
@@ -79,12 +80,32 @@ def _augment(f, rng, has_loc):
     return f[a:max(b, a + 6)]
 
 
+N_HAND = 22          # angles de la main ; ensuite viennent les emplacements (poignet, puis pouce et index / bouche)
+
+
+def _finish(f, motion):
+    """32 instants ; avec motion : + direction et vitesse du poignet (derivee de son emplacement,
+    calculee APRES la mise a 32 instants, donc independante de la vitesse d'execution globale)."""
+    x = _fixed(f)
+    if motion:
+        x = np.concatenate([x, np.gradient(x[:, N_HAND:N_HAND + 2], axis=0) * T / 4], 1)
+    return x
+
+
 class Recognizer:
+    motion = False
+
     def __init__(self, signs, mu, sd, net):
         self.signs, self.mu, self.sd, self.net = list(signs), mu, sd, net
 
-    def _x(self, seq):
-        return _fixed((hand_features(seq) - self.mu) / self.sd)
+    def _x(self, f):
+        return (_finish(f, self.motion) - self.mu) / self.sd
+
+    @property
+    def n_points(self):
+        """Nombre de points attendus : 22 (main + poignet) ou 24 (+ pouce et index / bouche)."""
+        n = len(self.mu) - (2 if self.motion else 0) - N_HAND
+        return 21 + n // 2
 
     VIEWS = ((0, 1), (0.1, 0.9), (0, 0.85), (0.15, 1))
 
@@ -93,9 +114,9 @@ class Recognizer:
         Plusieurs lectures de la video (entiere, debut ou fin un peu coupes) : moyenne des
         probabilites, moins sensible a une preparation ou une fin mal decoupees."""
         self.net.eval()
-        f = hand_features(trim(seq))
+        f = hand_features(trim(seq[:, :self.n_points]))
         n = len(f)
-        X = [_fixed((f[int(a * n):max(int(b * n), int(a * n) + 6)] - self.mu) / self.sd) for a, b in views]
+        X = [self._x(f[int(a * n):max(int(b * n), int(a * n) + 6)]) for a, b in views]
         with torch.no_grad():
             p = torch.softmax(self.net(torch.tensor(np.stack(X))), 1).mean(0).numpy()
         return dict(zip(self.signs, p.astype(float)))
@@ -109,19 +130,22 @@ class Recognizer:
     threshold = 0.4
 
     @classmethod
-    def train(cls, data, epochs=25, seed=0, log=print, width=1.0):
-        """data : {signe: [sequences (T, 22, 3)]}. Retourne un Recognizer entraine."""
+    def train(cls, data, epochs=25, seed=0, log=print, width=1.0, motion=True):
+        """data : {signe: [sequences (T, 22 ou 24, 3)]}. Retourne un Recognizer entraine.
+        motion : ajoute la direction et la vitesse du poignet (si l'emplacement est connu)."""
         torch.manual_seed(seed)
         rng = np.random.default_rng(seed)
         label = {k: SYNONYMS.get(k, k) if SYNONYMS.get(k, k) in data else k for k in data}
         signs = sorted(set(label.values()))
         items = [(s, signs.index(label[k])) for k in sorted(data) for s in data[k] if len(s) >= 6]
         feats = [hand_features(trim(s)) for s, _ in items]          # calcule une seule fois
-        has_loc = items[0][0].shape[1] == 22
-        allf = np.concatenate(feats)
+        n_loc = 2 * (items[0][0].shape[1] - 21)
+        motion = motion and n_loc > 0
+        allf = np.concatenate([_finish(f, motion) for f in feats])
         mu, sd = allf.mean(0), allf.std(0) + 1e-6
         rec = cls(signs, mu, sd, SignNet(allf.shape[1], len(signs), width))
-        norm = lambda f: _fixed((f - mu) / sd)
+        rec.motion = motion
+        norm = rec._x
         rec.width = width
         opt = torch.optim.AdamW(rec.net.parameters(), 2e-3, weight_decay=1e-3)
         steps = epochs * ((len(items) + 63) // 64)
@@ -132,7 +156,7 @@ class Recognizer:
             tot = 0.0
             for i in range(0, len(perm), 64):
                 b = perm[i:i + 64]
-                X = torch.tensor(np.stack([norm(_augment(feats[j], rng, has_loc)) for j in b]))
+                X = torch.tensor(np.stack([norm(_augment(feats[j], rng, n_loc)) for j in b]))
                 y = torch.tensor([items[j][1] for j in b])
                 loss = nn.functional.cross_entropy(rec.net(X), y, label_smoothing=0.1)
                 opt.zero_grad(); loss.backward(); opt.step(); sched.step()
@@ -143,7 +167,7 @@ class Recognizer:
 
     def save(self, path):
         torch.save({"signs": self.signs, "mu": torch.tensor(self.mu), "sd": torch.tensor(self.sd),
-                    "n_in": int(len(self.mu)), "width": float(getattr(self, "width", 1.0)), "threshold": float(self.threshold),
+                    "n_in": int(len(self.mu)), "width": float(getattr(self, "width", 1.0)), "motion": bool(self.motion), "threshold": float(self.threshold),
                     "state": self.net.state_dict()}, path)
 
     @classmethod
@@ -154,4 +178,5 @@ class Recognizer:
         rec = cls(d["signs"], d["mu"].numpy(), d["sd"].numpy(), net)
         rec.threshold = d["threshold"]
         rec.width = float(d.get("width", 1.0))
+        rec.motion = bool(d.get("motion", False))
         return rec

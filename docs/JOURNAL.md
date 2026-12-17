@@ -151,3 +151,7 @@
 - --eval chez Lolo (76 signes connus) : 78,1 % bon signe, 91,1 % top 3 ; format vidéo perso 77,3 %. Sa vidéo drink : reconnue à 53 %, sans aucune sélection.
 - Seuil adapté au nombre de signes (0,3 au-delà de 30 signes : 80 % des bons signes sans avertissement, 65 % des inconnus signalés) et 80 époques (la perte baissait encore). Vérifié sans perte sur 21 signes.
 
+## Reconnaissance : visage et mouvement
+- 80 époques chez Lolo : 77,5 % (avant 78,1 %), aucun gain ; la perte reste haute même à l'entraînement : il manque de l'information.
+- Ajouts : bouts du pouce et de l'index par rapport à la bouche (pose MediaPipe), direction et vitesse du poignet. Mouvement mesuré sur 21 signes, 3 tirages : +2,1 / +0,3 / 0 point. Visage à mesurer chez Lolo après `build_signs.py --refaire`.
+

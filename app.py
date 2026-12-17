@@ -168,7 +168,7 @@ with tab2:
                    f"ont été ignorées ; le signe est cherché dans les images {info[1] + 1} à {info[2] + 1}.")
 
     # --- 1. quel signe ? (reconnu automatiquement, aucun choix a faire) ---
-    seq_full, has_loc = al.seq_from_parquet(kept, use_loc=True)
+    seq_full, has_loc = al.seq_from_parquet(kept, use_loc="visage")
     reco = al.recognize(rec, seq_full)
     st.subheader("1. Signe reconnu")
     if reco is None:

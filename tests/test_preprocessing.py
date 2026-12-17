@@ -32,3 +32,17 @@ def test_main_gauche_en_miroir_et_pose_absente(tmp_path):
     assert np.allclose(loc[:, 0], [0, -0.1, -0.3, -0.4, -0.5], atol=1e-5)
     q = tmp_path / "c.parquet"; _fake_parquet(q, with_pose=False)
     assert np.isnan(load_hand_and_location(q)[1]).all()
+
+
+def test_pouce_et_index_par_rapport_a_la_bouche(tmp_path):
+    p = tmp_path / "f.parquet"; _fake_parquet(p)
+    _, loc, fc, _ = load_hand_and_location(p, face=True)
+    t = np.array([0, 1, 3, 4, 5])                        # image 2 sans main
+    # bouche (points 9 et 10) en (0.5, 0.7) ; bout du pouce (4) x = 0.54 + 0.02 t, y = 0.44
+    assert fc.shape == (5, 4)
+    assert np.allclose(fc[:, 0], (0.04 + 0.02 * t) / 0.2, atol=1e-5)
+    assert np.allclose(fc[:, 1], (0.44 - 0.7) / 0.2, atol=1e-5)
+    assert np.allclose(fc[:, 2], (0.08 + 0.02 * t) / 0.2, atol=1e-5)   # index (8)
+    from src.preprocessing import with_location
+    hand = np.zeros((5, 21, 3), np.float32)
+    assert with_location(hand, np.concatenate([loc, fc], 1)).shape == (5, 24, 3)

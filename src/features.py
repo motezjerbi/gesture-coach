@@ -63,8 +63,8 @@ def hand_features(seq, smooth=3):
     out.append(np.arcsin(np.clip(axis[:, 2], -1, 1)))
     lateral = _unit(np.cross(normal, axis))
     out.append(np.arcsin(np.clip(lateral[:, 2], -1, 1)))
-    if seq.shape[1] == 22:                      # emplacement du poignet (repere des epaules)
-        out += [seq[:, 21, 0], seq[:, 21, 1]]
+    for k in range(21, seq.shape[1]):           # emplacement du poignet (repere des epaules),
+        out += [seq[:, k, 0], seq[:, k, 1]]     # puis bouts du pouce et de l'index / bouche
     return np.stack(out, 1).astype(np.float32)
 
 

@@ -76,6 +76,31 @@ La perte baissait encore à la 40e époque (1,07) : 80 époques par défaut au-d
 Vérifié sur 21 signes que 80 époques n'abîment rien (bon signe 86,4 % dans les deux cas, format
 vidéo perso 84,8 → 85,6 %). Le gain à 80 signes reste à mesurer chez Lolo.
 
+## Position par rapport au visage et mouvement (version 3)
+L'entraînement à 80 époques n'a rien apporté chez Lolo (77,5 % contre 78,1 %), et la perte restait
+haute même sur les gestes d'entraînement : il manquait de l'information, pas du temps. Beaucoup de
+signes ASL ont presque la même forme de main et ne diffèrent que par l'endroit touché près du
+visage, ou par la direction du mouvement. Deux ajouts :
+
+- **Bouts du pouce et de l'index par rapport à la bouche** (points 9 et 10 de la pose MediaPipe,
+  présents dans Kaggle et dans les vidéos perso), dans le repère des épaules, en largeurs d'épaules.
+  Stockés dans `data/processed/<signe>_face.npz` par `build_signs.py` : il faut reconstruire les
+  signes une fois (`--refaire`). Sans ces fichiers, la reconnaissance marche comme avant.
+- **Direction et vitesse du poignet** : dérivée de son emplacement, calculée après la mise à 32
+  instants, donc indépendante de la vitesse d'exécution.
+
+Mesure du mouvement sur 21 signes (le visage ne peut pas être mesuré ici, faute des fichiers
+Kaggle d'origine), trois tirages des natifs mis de côté :
+
+| Tirage | Sans mouvement | Avec mouvement |
+|---|---|---|
+| 0 | 86,4 % (vidéo perso 84,0 %) | 88,5 % (vidéo perso 88,1 %) |
+| 1 | 85,0 % | 85,3 % |
+| 2 | 83,6 % | 83,6 % |
+
+Gain petit (+0,8 point en moyenne), jamais de perte : gardé. Le visage est à mesurer chez Lolo, sur 80
+signes, où les signes proches de la bouche sont nombreux (référence à battre : 78,1 %).
+
 ## Sur les vidéos de Lolo
 | Vidéo | Proposé | Réalité |
 |---|---|---|
