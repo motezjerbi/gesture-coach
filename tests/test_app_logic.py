@@ -1,0 +1,54 @@
+"""Logique de l'interface : sans Streamlit ni donnees reelles (signes synthetiques)."""
+import numpy as np
+from src import app_logic as al
+from src.synthetic import population
+
+
+def test_coach_interface_sur_signe_synthetique(tmp_path, monkeypatch):
+    data = population(20, rng=0)
+    np.savez(tmp_path / "synth.npz", **data)
+    monkeypatch.setattr(al, "DATA", tmp_path)
+    assert al.list_signs() == ["synth"]
+    pack = al.build_coach("synth")
+    assert not pack["loc"] and len(pack["demo"]) == 4 and pack["n_refs"] == 16
+    g = next(iter(pack["demo"].values()))
+    res = al.judge(pack["coach"], g)
+    assert res["statut"] in al.VERDICTS and set(res["doigts"]) == {"pouce", "index", "majeur", "annulaire", "auriculaire"}
+    assert 0 <= res["natifs_plus_loin"] <= 1 and len(res["composantes"]) == 5
+    bad = al.degrade(g, "flexion_index", 60, pack["coach"].scorer.refs)
+    assert al.judge(pack["coach"], bad)["p"] <= res["p"]
+    assert al.judge(pack["coach"], g[:3])["statut"] == "abstention"
+    al.hand_figure(bad, al.nearest_native(pack["coach"], bad))
+    al.bar_figure(res["doigts"], "doigts")
+    sevs, unit = al.severities("vitesse")
+    assert 1 not in sevs and unit == "facteur"
+
+
+def test_conseils_tries_et_lisibles():
+    fort, legers = al.split_tips(["emplacement vertical : main trop haute en fin de geste (1.5 sigma)",
+                                  "index : trop plie sur l'ensemble du geste (inhabituel pour ce doigt : 2.4 sigma)"])
+    assert fort == ["Index : trop plié sur l'ensemble du geste (écart 2,4 ; normal jusqu'à 2)"]
+    assert legers == ["Emplacement vertical : main trop haute en fin de geste (écart 1,5 ; normal jusqu'à 2)"]
+
+
+def test_trou_de_detection_au_milieu(tmp_path):
+    import pandas as pd
+    rows = [dict(frame=f, type="right_hand", landmark_index=i, x=0.5, y=0.5, z=0.0)
+            for f in list(range(0, 20)) + list(range(60, 80)) for i in range(21)]
+    pd.DataFrame(rows).to_parquet(tmp_path / "v.parquet")
+    assert al.detection_gaps(tmp_path / "v.parquet") == (40, 20, 59)
+
+
+def test_main_vue_un_instant_avant_le_signe_ignoree(tmp_path):
+    import pandas as pd
+    def video(frames, name):
+        rows = [dict(frame=f, type="right_hand", landmark_index=i, x=0.5, y=0.5, z=0.0) for f in frames for i in range(21)]
+        pd.DataFrame(rows).to_parquet(tmp_path / name)
+        return tmp_path / name
+    # 9 images de preparation, trou de 33 images, puis le signe (146 images) : on garde le signe
+    kept, info = al.keep_main_segment(video(list(range(14, 23)) + list(range(56, 202)), "a.parquet"), 10)
+    assert kept is not None and info == (9, 56, 201)
+    assert set(pd.read_parquet(kept).frame) == set(range(56, 202))
+    # deux vrais morceaux de geste separes par un trou : refus
+    kept, info = al.keep_main_segment(video(list(range(0, 40)) + list(range(80, 120)), "b.parquet"), 10)
+    assert kept is None and info == (40, 40, 79)

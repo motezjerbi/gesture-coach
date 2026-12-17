@@ -1,0 +1,252 @@
+# Phase 4 : un coach qui sait douter
+
+## Principe
+Un coach fiable ne donne pas toujours une note. Il dit **« faute »** seulement quand il en est
+sûr, **« incertain »** quand c'est limite, et il **refuse de noter** une vidéo inexploitable.
+
+### 1. Verdict à fausse alarme garantie (prédiction conforme, `src/reliability.py`)
+Chaque signeur natif de référence a déjà été jugé par un modèle construit **sans lui**
+(leave-one-out). Pour un nouveau geste, on compte combien de natifs ont une note au moins
+aussi mauvaise : c'est la *p-valeur conforme* `p = (1 + nb natifs pires ou égaux) / (n + 1)`.
+
+| p | verdict | garantie |
+|---|---|---|
+| p ≤ 5 % | **faute** | un bon geste n'est classé « faute » que **≤ 5 % du temps** |
+| 5 % < p ≤ 20 % | **incertain** : refaites le geste | ≤ 15 % des bons gestes |
+| p > 20 % | **conforme** | |
+
+La garantie est **mathématique**, quelle que soit la qualité du modèle (hypothèse : le geste
+vient de la même population que les natifs). Un meilleur modèle n'améliore pas la garantie :
+il améliore la **détection** des vraies fautes.
+
+### 2. Abstention sur vidéo douteuse
+- trop courte (moins de 6 images ou de 30 % de la durée médiane) ou trop longue (plus de 3×) ;
+- trop bruitée : les « zigzags » image par image des angles de la main sont comparés à ceux
+  des natifs, avec la même règle conforme (seuil 5 %).
+Le coach ne note pas, il demande une meilleure vidéo.
+
+## Mesure sur 20 signes (`scripts/evaluate_reliability.py`, scoreur v2 + emplacement)
+Pour chaque signe, 20 % des natifs tirés au hasard sont mis de côté (214 au total) ; le coach
+est construit sur les autres. Fautes à sévérité moyenne (doigt 45°, main tournée 30°, etc.).
+
+| catégorie | faute % | faute ou incertain % | abstention % |
+|---|---|---|---|
+| **natifs mis de côté** | **1** (garantie ≤ 5) | 17 (attendu ≤ 20) | 22 |
+| hésitation | 43 | **91** | 5 |
+| flexion pouce | 21 | 59 | 5 |
+| geste trop petit | 9 | 46 | 0 |
+| flexion majeur / index | 7 / 5 | 37 / 31 | 6 / 5 |
+| rotation main | 6 | 29 | 5 |
+| geste inachevé | 2 | 23 | 17 |
+| tremblement | 1 | 17 | 19 |
+| nuisances (vitesse, images perdues, caméra, bruit léger, taille) | **0 à 2** | 13 à 21 | 5 à 18 |
+| **capture très bruitée (0,04 / 0,08)** | 1 / 0 | 5 / 1 | **84 / 98** |
+
+**Lecture.**
+- **La garantie tient sur les vraies données** : 1 % de fausses « fautes » sur les natifs
+  (≤ 5 % promis), et les nuisances ne sont presque jamais prises pour des fautes (0 à 2 %).
+- **Le coach sait se taire** : face à une vidéo très bruitée, il refuse de noter dans 84 à 98 %
+  des cas au lieu d'inventer un verdict.
+- **La détection reste le point faible** : à sévérité moyenne, seules l'hésitation (91 % signalée)
+  et le pouce (59 %) sont bien vus. Une faute de 45° sur l'index n'est signalée qu'une fois sur
+  trois. Le coach est prudent : il préfère « incertain » à une fausse accusation.
+- **22 % d'abstentions sur des natifs**, surtout à cause de la durée : beaucoup de vidéos Kaggle
+  ont moins de 6 images utiles, ou gardent la main visible longtemps avant/après le signe.
+  Piste : découper automatiquement la partie active du geste.
+
+Usage : `python scripts/evaluate_reliability.py --signs <signes> --emplacement [--scorer ens]`
+
+## Découpage de la partie active
+**Hypothèse de départ** : les refus viennent d'images immobiles avant/après le signe.
+**Vérifié sur les données : faux.** Un détecteur de début/fin de mouvement (`active_span` dans
+`src/features.py`) ne coupe presque rien : les vidéos Kaggle sont déjà cadrées autour du signe.
+La vraie cause : **11 % des vidéos sont très longues** (plus de 3× la durée médiane), et la main y
+bouge tout le temps : le signe est **répété** ou exécuté très lentement.
+
+**Correction retenue : découpage par alignement** (`ManifoldScorer._prep`). Quand une vidéo dure plus
+de 2× la durée médiane, le coach cherche la fenêtre (0,75 à 1,5× la durée médiane) qui ressemble
+le plus au geste type (DTW dans la zone normale), et ne juge que cette fenêtre. Le même découpage
+s'applique aux gestes jugés et peut être désactivé (`ManifoldScorer(trim=False)`).
+
+| natifs mis de côté (214) | sans découpage | avec découpage |
+|---|---|---|
+| fausses « fautes » | 1 % | **1 %** (garantie conservée) |
+| abstentions | 22 % | **8 %** (5 à 10 images utiles, ou vidéo très bruitée) |
+| jugés « conformes » | 61 % | **73 %** |
+
+Le reste ne bouge pas (détection des fautes, nuisances, refus des vidéos très bruitées : 82 à 98 %).
+**Effet secondaire assumé** : sur une vidéo longue, le coach juge la meilleure exécution du signe ;
+une hésitation placée hors de cette fenêtre n'est pas vue (hésitation signalée : 91 % → 80 % en
+incluant ces vidéos longues). L'outil `active_span` reste disponible pour les vidéos personnelles,
+où la main entre souvent dans le champ avant le signe.
+
+## Scoreur v3 (précision des doigts)
+Même protocole avec `--scorer v3` : natifs 3 % de fausses fautes (garantie ≤ 5 %), index / majeur /
+pouce signalés 38 / 39 / 78 % (v2 : 31 / 36 / 59 %). Détails : [FINGERS.md](FINGERS.md).
+
+## Vidéos personnelles : pauses avant et après le signe
+Premier test de Lolo avec sa vidéo « bye » : 107 images pour un geste type de 20. Sur une vidéo
+perso, on attend avant de signer, on signe plus lentement, puis on attend encore.
+Mesure (20 signes, gestes de natifs mis de côté, ralentis ×2,5 et entourés de pauses de la
+durée du geste) :
+
+| cas | avant : faute % / faute ou incertain % | après |
+|---|---|---|
+| natifs (vidéos Kaggle) | 3 / 20 | 3 / 20 (inchangé) |
+| bon geste ralenti ×2,5, sans pauses | 3 / 22 | 3 / 22 |
+| **bon geste ralenti ×2,5 + pauses** | **28 / 45** | **5 / 23** |
+| index 45° ralenti + pauses | 36 / 61 | 12 / 42 |
+| hésitation ralentie + pauses | 43 / 59 | 20 / 46 |
+| inachevé ralenti + pauses | 37 / 61 | 7 / 28 |
+
+**Cause** : les pauses restaient dans la partie jugée et comptaient comme une « hésitation ».
+Avant, les fautes semblaient mieux détectées, mais c'étaient les pauses qui étaient signalées, pas les fautes.
+**Correctif** (`ManifoldScorer.window`) : dès que la vidéo dépasse 1,5× la durée type, la main
+immobile au début et à la fin est retirée (`active_span`), puis, si c'est encore trop long, on
+garde la fenêtre la plus proche du geste type. Essai écarté : fenêtres plus longues (jusqu'à 3×
+la durée type) sans retirer les pauses : 28 → 26 % seulement.
+
+## Format de la vidéo (portrait / paysage)
+MediaPipe divise x par la largeur de l'image et y par sa hauteur. Sur une vidéo en paysage, la
+main est donc écrasée en largeur par rapport à une vidéo en portrait, et ses angles changent.
+- **Format des natifs Kaggle** : estimé par la constance des longueurs d'os
+  (`scripts/estimate_aspect.py`), médiane 0,75 sur 1 043 gestes (vidéos en portrait). La méthode
+  retrouve 0,65 sur une vidéo de test 640×960 (vrai rapport : 0,667).
+- **Effet mesuré** (natifs mis de côté, main écrasée comme dans une vidéo 16:9) : fausses
+  « fautes » **21 %** au lieu de 3 % ; en 4:3 : 14 %.
+- **Correctif** (`src/video.py`) : x et z de chaque vidéo perso sont multipliés par
+  (largeur/hauteur) / 0,75, pour revenir au format des natifs. Vérifié : 0,65 → 0,75.
+  Un fichier `.parquet` extrait avec une version plus ancienne n'est pas corrigé : redéposez la vidéo.
+
+## Découpage : réglages testés (gestes ralentis ×2,5 + pauses, 20 signes)
+| réglage | natifs faute / f+i | bon geste lent + pauses | index 45° | hésitation | inachevé |
+|---|---|---|---|---|---|
+| **retenu** : fenêtres 0,75-1,5× au-delà de 2× la durée type | 3 / 20 | 5 / 23 | 12 / 42 | 20 / 46 | 7 / 28 |
+| fenêtres jusqu'à 3× + la plus longue à 10 % près | 3 / 20 (abst. 10) | 3 / 11 | 9 / 27 | 33 / 51 | 6 / 19 |
+| fenêtre seulement au-delà de 3× | 4 / 21 | 6 / 22 | 12 / 37 | 28 / 58 | 7 / 29 |
+
+| passage couvrant tout le prototype (DTW sous-séquence) | 4 / 23 (abst. 9) | 6 / 29 | 11 / 41 | 23 / 57 | 8 / 31 |
+
+Geste **répété 3 fois** (aller, retour, aller), ralenti, avec pauses (cas d'un « bye » perso) :
+découpage retenu → 3 % de fautes, 19 % faute ou incertain (comme les natifs), « geste
+incomplet » au-dessus de 2 dans 12 % des cas ; sous-séquence → « incomplet » dans 32 % des cas.
+
+Aucun réglage n'est meilleur partout : le second réduit les fausses alarmes mais rate davantage
+de fautes (index 42 → 27 %), le troisième gagne sur l'hésitation et perd un peu ailleurs. On garde le réglage actuel ; les
+paramètres sont exposés (`WINDOW_RATIOS`, `WINDOW_ABOVE`, `WINDOW_TOL`).
+
+## Cas réel : la vidéo « bye » de Lolo (analyse image par image)
+- Vidéo portrait 720×1280, 109 images (3,6 s) ; main détectée sur 107. Main droite bien reconnue
+  (la version miroir est jugée bien pire : p = 0,02). Forme de la main très typique (−0,3).
+- La main bouge tout le temps : **~4 allers-retours en 3,6 s**, alors qu'un « bye » de natif dure
+  ~20 images (0,7 s). Le découpage gardait la fenêtre au coût moyen le plus bas : la plus courte
+  (15 images, un demi-mouvement) → « geste incomplet » 2,5 et « ampleur » 2,8.
+- Preuve : n'importe quel passage de 25 à 47 images de la vidéo est jugé conforme
+  (p = 0,43 à 0,68, « incomplet » à 0).
+
+**Correctif** (`WINDOW_TOL = 0.2`) : parmi les fenêtres dont le coût est à moins de 20 % du
+meilleur, on garde **la plus longue**. Mesuré sur 20 signes :
+
+| cas | avant : faute / f+i % | après |
+|---|---|---|
+| natifs | 3 / 20 | 4 / 20 |
+| bon geste ralenti + pauses | 5 / 23 | 4 / 15 |
+| bon geste répété 3 fois, ralenti + pauses | 3 / 19 (« incomplet » > 2 : 12 %) | 3 / 10 (6 %) |
+| index 45° ralenti + pauses | 12 / 42 | 9 / 31 |
+| hésitation ralentie + pauses | 20 / 46 | 31 / 52 |
+| inachevé ralenti + pauses | 7 / 28 | 6 / 21 |
+
+Moins de fausses alarmes sur les longues vidéos perso, hésitation mieux vue, un peu moins de
+détection sur l'index et l'inachevé. Vidéo de Lolo : conforme, p = 0,45, « incomplet » 0 ; reste
+un mouvement plus ample que chez les natifs (2,1) et une main un peu haute (1,5 à 1,8).
+Autre réglage testé (fenêtres de 1 à 2× la durée type) : résultats proches, natifs à 4,2 %.
+Le conseil « ampleur » dit maintenant dans quel sens (plus ou moins ample).
+
+## Cas réel : vidéo « drink » de Lolo
+- 180 images, main détectée sur 97 seulement : images 16 à 72 (on attrape la bouteille, on
+  ouvre le bouchon) et 118 à 157 (on la referme). **Pendant qu'on boit (images 73 à 117), la main
+  autour de la bouteille n'est pas détectée.**
+- Le coach collait les images détectées bout à bout : il a jugé l'ouverture du bouchon, pas le
+  geste « boire ». Les remarques (pouce, paume inclinée, dessin mal superposé) venaient de là.
+- En langue des signes, « drink » se fait **à vide** : main en forme de C (comme si elle tenait
+  un verre), qu'on bascule vers la bouche. Un objet réel cache les doigts.
+- **Correctif** : si la main disparaît plus de max(10 images, la moitié d'un geste type) au
+  milieu de la vidéo, le coach ne note pas (« ⚪ ») et explique pourquoi (`detection_gaps`).
+
+## Cas réel : « drink » refait à vide
+- 185 images, main détectée sur 146, mais étiquetée « gauche » sur 108 et « droite » sur 38 :
+  la **même main** (positions continues), dont MediaPipe change l'étiquette quand elle passe
+  devant la bouche. Le coach ne gardait que l'étiquette majoritaire : les 38 images du moment
+  clé (main à la bouche) étaient jetées.
+- **Correctif** (`merge_single_hand_labels`) : une seule main est suivie ; si aucune image n'a
+  deux mains, toutes reçoivent l'étiquette majoritaire. Vidéo de Lolo : 108 → 146 images jugées.
+
+Comparaison avec les 80 natifs de « drink » (fichiers envoyés par Lolo) :
+- **Emplacement horizontal : écart réel.** Chez les natifs, le poignet reste à ~0,5 largeur
+  d'épaule sur le côté (90 % des natifs entre −0,65 et −0,28) ; celui de Lolo est presque au
+  centre (−0,04 à −0,13). **Hauteur** : poignet des natifs à hauteur d'épaule (~0) ; Lolo lève le coude et
+  monte le poignet jusqu'à −0,6, au niveau des yeux (on boit « pour de vrai » au lieu du petit
+  geste signé, main en C basculée près du menton).
+- **Inclinaison de la paume : écart réel.** Natifs −31 à −42°, Lolo +30° (écart-type 32°).
+- **Limite découverte** : sur une vidéo longue, le coach juge le passage le plus ressemblant
+  (ici la montée de la main, images 30 à 56 : conforme). Les passages main à la bouche
+  (images 70 à 120) sortent « incertain » (p = 0,07 à 0,13 ; main trop haute, majeur trop incliné).
+  Le passage choisi est donc **optimiste**, et la garantie (calibrée sur des clips courts)
+  ne couvre pas ce choix. Piste : juger toute la partie active, ou le pire passage, et
+  recommander des vidéos courtes (un seul signe, ~1 s).
+
+## Juger le geste en entier (et plus seulement le meilleur passage)
+**Problème** (vidéo « drink » de Lolo) : sur une vidéo longue, le coach jugeait le passage le plus
+ressemblant au geste type : un verdict optimiste.
+
+**Méthode retenue** (`ReliableCoach(mode="entier")`, par défaut) :
+1. pauses retirées, puis toute la partie active découpée en **passages** de 1,25× la durée type,
+   qui se chevauchent de moitié et couvrent tout le geste (`ManifoldScorer.passages`) ;
+2. note du geste entier = **moyenne** des notes des passages ; conseils et dessin tirés du
+   passage le moins réussi ;
+3. **calibration dédiée** : la p-valeur compare cette note à celle de natifs **jamais vus** par
+   le coach (validation croisée en 3 parts), mis au format vidéo perso (ralentis 0,35 à 0,9×,
+   faits 1 à 3 fois, pauses avant/après, 3 versions par natif). Un clip court reste jugé d'un bloc
+   avec la calibration habituelle.
+
+**Variantes écartées (mesurées)** : pire passage avec correction de Bonferroni (garantie tenue
+mais aveugle : avec ~80 natifs, la plus petite p-valeur possible est 1/81, donc presque jamais « faute » ;
+« drink » p = 0,84) ; moyenne des passages calibrée sur les clips courts (garantie cassée :
+bons gestes lents classés « faute » 8 à 10 %, car un passage coupé au hasard ne ressemble pas à
+un clip de natif).
+
+**Mesure** (20 signes, natifs mis de côté, % faute / % faute ou incertain) :
+
+| cas | meilleur passage (avant) | geste entier (retenu) |
+|---|---|---|
+| natifs | 3,7 / 19,6 | 4,7 / 21,5 |
+| BON ralenti ×2,5 + pauses | 3,9 / 14,7 | 5,9 / 22,1 |
+| BON répété 3 fois + pauses | 2,5 / 9,8 | 4,4 / 15,7 |
+| BON vitesse ×0,5 | 3,9 / 17,2 | 4,9 / 24,0 |
+| index 45° lent + pauses | 9,3 / 31,4 | 12,7 / **41,2** |
+| pouce 45° lent + pauses | 25,5 / 72,1 | 31,4 / **79,9** |
+| rotation 30° lent + pauses | 4,9 / 25,5 | 7,4 / **33,3** |
+| hésitation lent + pauses | 31,4 / 52,0 | 62,3 / **99,5** |
+| hésitation (clip court) | 45,1 / 82,8 | 56,4 / **96,1** |
+| inachevé lent + pauses | 6,4 / 21,1 | 7,8 / 25,0 |
+| faute d'index sur 1 répétition sur 3 | 2,5 / 11,3 | 4,4 / **20,6** |
+
+**Lecture.** L'ancien mode était trop prudent sur les vidéos longues (« faute ou incertain »
+9 à 17 % pour un seuil prévu de 20 %) : il ratait des fautes. Le nouveau mode est **calibré au niveau
+prévu** (15 à 24 %, pour 20 % attendus) et détecte nettement mieux. Fausses « fautes » sur bons gestes longs :
+4,4 à 5,9 % (5,1 % en moyenne, 31 sur 612) pour 5 % promis. Cet écart reste dans le bruit de mesure (±1,5 point), mais
+la garantie n'est plus strictement mathématique sur les vidéos longues : elle repose sur des
+natifs mis au format vidéo perso par simulation.
+Vidéos de Lolo : « bye » conforme (p = 0,52) ; « drink » **incertain** (p = 0,15 ; main trop haute,
+doigts trop inclinés, comme l'analyse manuelle). Contrôle : la vidéo « drink » jugée comme « bye »
+→ faute probable (p = 0,01).
+Coût : construire le coach d'un signe prend ~1 min au lieu de ~30 s (calibration en plus).
+
+## Main vue un instant avant le signe (nouvelle vidéo « drink »)
+- 221 images : main vue 9 images en réglant le téléphone (images 15 à 23), trou de 33 images,
+  puis le signe (images 57 à 202). L'ancienne règle refusait de noter (« trou au milieu »).
+- **Correctif** (`keep_main_segment`) : les images détectées sont coupées en segments aux trous ;
+  le plus long est le signe ; les autres, s'ils font moins d'un tiers du signe, sont ignorés
+  (préparation). Deux vrais morceaux de geste séparés par un trou : toujours refusé.
+- Verdict : **incertain** (p = 0,18). Passage le moins réussi : index et majeur trop écartés
+  (6,6), main tenue immobile à la bouche ~2 s.

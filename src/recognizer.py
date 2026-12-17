@@ -1,0 +1,157 @@
+"""Reconnaissance automatique du signe : quel signe la personne fait-elle ?
+
+Pourquoi un modele a part ? Le coach (zone normale par signe) est fait pour juger UN signe :
+compare a toutes les zones normales, il ne retrouve le bon signe que 30 % du temps (mesure sur
+21 signes), car certaines zones tres larges (« hear ») attirent tous les gestes. Ici, un petit
+reseau est entraine a DISTINGUER les signes entre eux (85 % de bon signe, 94 % dans le top 3 sur 21 signes).
+
+Entree : les angles de la main + l'emplacement du poignet (src/features.py), ramenes a 32
+instants. Reseau : 3 convolutions temporelles + moyenne et maximum dans le temps (~50 000
+parametres, entraine en quelques minutes sur CPU). Augmentations : vitesse, camera penchee, bruit,
+debut/fin coupes, et format 'video perso' (ralenti, repete, pauses), pour reconnaitre aussi
+les longues videos.
+"""
+import pathlib
+import numpy as np
+import torch
+import torch.nn as nn
+
+from src.features import hand_features, active_span
+from src import degradations as dg
+
+T = 32
+# signes qui se font de la meme facon en ASL (deux mots, un seul geste) : la reconnaissance
+# ne peut pas les distinguer, ils sont appris comme un seul signe (nom du premier).
+SYNONYMS = {"kitty": "cat"}
+
+
+class SignNet(nn.Module):
+    def __init__(self, n_in, n_classes, width=1.0):
+        super().__init__()
+        a, b, c = (int(round(k * width)) for k in (64, 96, 128))
+        self.conv = nn.Sequential(
+            nn.Conv1d(n_in, a, 5, padding=2), nn.GELU(), nn.Dropout(0.2),
+            nn.Conv1d(a, b, 5, padding=2), nn.GELU(), nn.Dropout(0.2),
+            nn.Conv1d(b, c, 3, padding=1), nn.GELU())
+        self.head = nn.Linear(2 * c, n_classes)
+
+    def forward(self, x):                      # x : (B, T, F)
+        h = self.conv(x.transpose(1, 2))
+        return self.head(torch.cat([h.mean(-1), h.amax(-1)], 1))
+
+
+def _fixed(f):
+    t = np.linspace(0, len(f) - 1, T)
+    return np.stack([np.interp(t, np.arange(len(f)), f[:, j]) for j in range(f.shape[1])], 1).astype(np.float32)
+
+
+def trim(seq, min_len=6):
+    """Retire la main immobile avant et apres le signe (comme le coach)."""
+    if len(seq) <= 30:
+        return seq
+    a, b = active_span(seq, min_len=min_len)
+    return seq[a:b]
+
+
+def _augment(f, rng, has_loc):
+    """Augmentations appliquees directement aux caracteristiques (angles + emplacement), deja
+    calculees une fois pour toutes : bien plus rapide que de refaire les angles a chaque epoque.
+    - format video perso (30 %) : geste fait 1 a 3 fois (aller, retour...) et ralenti, comme
+      reliability.long_version (les pauses du debut et de la fin sont retirees par trim) ;
+    - sinon vitesse 0,7-1,4 ;
+    - camera penchee : les angles de la main n'en dependent pas, seul l'emplacement du poignet
+      (2 dernieres colonnes) tourne ;
+    - bruit de mesure ; debut et fin coupes de 0 a 15 %."""
+    if rng.random() < 0.3:
+        reps = [f if r % 2 == 0 else f[::-1] for r in range(int(rng.integers(1, 4)))]
+        f = dg._resample(np.concatenate(reps), sum(map(len, reps)) / float(rng.uniform(0.35, 0.9)))
+    else:
+        f = dg._resample(f, len(f) / float(rng.uniform(0.7, 1.4)))
+    f = f.copy()
+    if has_loc and rng.random() < 0.5:
+        t = np.radians(rng.uniform(-15, 15)); c, s_ = np.cos(t), np.sin(t)
+        x, y = f[:, -2].copy(), f[:, -1].copy()
+        f[:, -2], f[:, -1] = c * x - s_ * y, s_ * x + c * y
+    if rng.random() < 0.5:
+        f += rng.normal(0, 0.03, f.shape).astype(f.dtype) * f.std(0, keepdims=True)
+    n = len(f)
+    a, b = int(rng.uniform(0, 0.15) * n), n - int(rng.uniform(0, 0.15) * n)
+    return f[a:max(b, a + 6)]
+
+
+class Recognizer:
+    def __init__(self, signs, mu, sd, net):
+        self.signs, self.mu, self.sd, self.net = list(signs), mu, sd, net
+
+    def _x(self, seq):
+        return _fixed((hand_features(seq) - self.mu) / self.sd)
+
+    VIEWS = ((0, 1), (0.1, 0.9), (0, 0.85), (0.15, 1))
+
+    def proba(self, seq, views=VIEWS):
+        """Probabilite de chaque signe pour une sequence (T, 22, 3). -> dict signe -> proba.
+        Plusieurs lectures de la video (entiere, debut ou fin un peu coupes) : moyenne des
+        probabilites, moins sensible a une preparation ou une fin mal decoupees."""
+        self.net.eval()
+        f = hand_features(trim(seq))
+        n = len(f)
+        X = [_fixed((f[int(a * n):max(int(b * n), int(a * n) + 6)] - self.mu) / self.sd) for a, b in views]
+        with torch.no_grad():
+            p = torch.softmax(self.net(torch.tensor(np.stack(X))), 1).mean(0).numpy()
+        return dict(zip(self.signs, p.astype(float)))
+
+    def predict(self, seq, top=3):
+        """-> liste [(signe, proba)] des `top` signes les plus probables, et reconnu (bool) :
+        False si le meilleur signe a une proba sous le seuil (geste inconnu ou ambigu)."""
+        p = sorted(self.proba(seq).items(), key=lambda kv: -kv[1])
+        return p[:top], p[0][1] >= self.threshold
+
+    threshold = 0.4
+
+    @classmethod
+    def train(cls, data, epochs=25, seed=0, log=print, width=1.0):
+        """data : {signe: [sequences (T, 22, 3)]}. Retourne un Recognizer entraine."""
+        torch.manual_seed(seed)
+        rng = np.random.default_rng(seed)
+        label = {k: SYNONYMS.get(k, k) if SYNONYMS.get(k, k) in data else k for k in data}
+        signs = sorted(set(label.values()))
+        items = [(s, signs.index(label[k])) for k in sorted(data) for s in data[k] if len(s) >= 6]
+        feats = [hand_features(trim(s)) for s, _ in items]          # calcule une seule fois
+        has_loc = items[0][0].shape[1] == 22
+        allf = np.concatenate(feats)
+        mu, sd = allf.mean(0), allf.std(0) + 1e-6
+        rec = cls(signs, mu, sd, SignNet(allf.shape[1], len(signs), width))
+        norm = lambda f: _fixed((f - mu) / sd)
+        rec.width = width
+        opt = torch.optim.AdamW(rec.net.parameters(), 2e-3, weight_decay=1e-3)
+        steps = epochs * ((len(items) + 63) // 64)
+        sched = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=steps)
+        for ep in range(epochs):
+            rec.net.train()
+            perm = rng.permutation(len(items))
+            tot = 0.0
+            for i in range(0, len(perm), 64):
+                b = perm[i:i + 64]
+                X = torch.tensor(np.stack([norm(_augment(feats[j], rng, has_loc)) for j in b]))
+                y = torch.tensor([items[j][1] for j in b])
+                loss = nn.functional.cross_entropy(rec.net(X), y, label_smoothing=0.1)
+                opt.zero_grad(); loss.backward(); opt.step(); sched.step()
+                tot += loss.item() * len(b)
+            if log and (ep + 1) % 5 == 0:
+                log(f"epoque {ep + 1}/{epochs} : perte {tot / len(items):.3f}")
+        return rec
+
+    def save(self, path):
+        torch.save({"signs": self.signs, "mu": torch.tensor(self.mu), "sd": torch.tensor(self.sd),
+                    "n_in": int(len(self.mu)), "width": float(getattr(self, "width", 1.0)), "threshold": float(self.threshold),
+                    "state": self.net.state_dict()}, path)
+
+    @classmethod
+    def load(cls, path):
+        d = torch.load(path, weights_only=True)          # ne peut pas executer de code
+        net = SignNet(d["n_in"], len(d["signs"]), float(d.get("width", 1.0)))
+        net.load_state_dict(d["state"])
+        rec = cls(d["signs"], d["mu"].numpy(), d["sd"].numpy(), net)
+        rec.threshold = d["threshold"]
+        rec.width = float(d.get("width", 1.0))
+        return rec

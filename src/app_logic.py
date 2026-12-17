@@ -1,0 +1,282 @@
+"""Logique de l'interface (app.py), sans Streamlit : testable avec pytest.
+
+Le coach utilise :
+  - le scoreur v3 (src/manifold.py, FingerManifoldScorer) ;
+  - le verdict fiable (src/reliability.py) : conforme / incertain / faute / abstention.
+Pour chaque signe, 20 % des natifs sont mis de cote : ils ne servent pas a construire le
+coach, on peut donc les lui montrer comme des gestes 'inconnus' (et les abimer).
+"""
+import pathlib, re
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+from src.scorers import canonical
+from src.manifold import FingerManifoldScorer, COMPONENTS
+from src.reliability import ReliableCoach
+from src.preprocessing import with_location, load_hand_and_location
+from src.compare import dtw
+from src.benchmark import away_sign
+from src import degradations as dg
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+DATA = ROOT / "data/processed"
+
+# fautes et nuisances proposees dans l'interface : nom -> (libelle, unite affichee)
+FAULTS = {
+    "flexion_index": "Index trop plié", "flexion_majeur": "Majeur trop plié",
+    "flexion_pouce": "Pouce trop plié", "rotation_main": "Main tournée",
+    "tremblement": "Tremblement", "geste_trop_petit": "Geste trop petit",
+    "hesitation": "Hésitation (arrêt au milieu)", "inacheve": "Geste inachevé (fin coupée)",
+    "vitesse": "Plus lent / plus rapide (pas une faute)", "camera_penchee": "Caméra penchée (pas une faute)",
+    "echelle": "Main plus près / plus loin (pas une faute)", "bruit_capteur": "Bruit du capteur",
+}
+COMPONENT_LABELS = {"forme": "Forme de la main", "faute_locale": "Pire détail (doigt / angle)",
+                    "rythme": "Rythme (hésitation)", "completude": "Geste complet",
+                    "amplitude": "Ampleur du mouvement"}
+VERDICTS = {
+    "conforme": ("✅ Geste conforme", "success",
+                 "Il ressemble à ce que font les signeurs natifs."),
+    "incertain": ("🟡 Incertain", "warning",
+                  "Le geste est un peu inhabituel, sans que le coach puisse affirmer une faute. Refaites-le."),
+    "faute": ("❌ Faute probable", "error",
+              "Le geste sort nettement de ce que font les natifs (un bon geste n'est classé ainsi "
+              "qu'au plus 5 fois sur 100)."),
+    "abstention": ("⚪ Le coach ne note pas", "info",
+                   "La vidéo ne permet pas de juger de façon fiable."),
+}
+
+
+def list_signs():
+    return sorted(p.stem for p in DATA.glob("*.npz") if not p.stem.endswith("_loc"))
+
+
+def load_sign(sign, use_loc=True):
+    npz = np.load(DATA / f"{sign}.npz")
+    data = {k: npz[k] for k in npz}
+    loc_file = DATA / f"{sign}_loc.npz"
+    if use_loc and loc_file.exists():
+        loc = np.load(loc_file)
+        data = {k: with_location(v, loc[k]) for k, v in data.items()}
+    return {k: canonical(v) for k, v in data.items()}
+
+
+def build_coach(sign, use_loc=True, max_refs=80, seed=0):
+    """Construit le coach d'un signe. Retourne dict(coach, demo, n_refs, loc)."""
+    use_loc = use_loc and (DATA / f"{sign}_loc.npz").exists()
+    data = load_sign(sign, use_loc)
+    keys = list(np.random.default_rng(seed).permutation(list(data)))
+    n_demo = max(3, len(keys) // 5)
+    demo = {k: data[k] for k in keys[:n_demo]}
+    refs = {k: data[k] for k in keys[n_demo:n_demo + max_refs]}
+    coach = ReliableCoach(FingerManifoldScorer()).fit(refs)
+    return dict(coach=coach, demo=demo, n_refs=len(refs), loc=use_loc)
+
+
+def degrade(seq, name, severity, refs, rng=0):
+    """Abime un geste (faute ou nuisance du banc). Les flexions partent 'loin de la norme'."""
+    fn, kw, *_ = dg.CATALOG[name]
+    kw = dict(kw)
+    if fn is dg.finger_flexion:
+        kw["sign"] = away_sign(seq, refs, kw["finger"])
+    return fn(seq, severity, rng, **kw)
+
+
+def severities(name):
+    fn, kw, sevs, kind, unit = dg.CATALOG[name]
+    return [s for s in sevs if s not in (0, 1)] or sevs, unit
+
+
+def judge(coach, seq):
+    """Verdict + explications, pret a afficher."""
+    r = coach.judge(seq)
+    out = dict(r)
+    title, level, text = VERDICTS[r["statut"]]
+    out.update(titre=title, niveau=level, texte=text)
+    if r["statut"] == "abstention":
+        return out
+    s = coach.scorer
+    # partie a expliquer : le passage le MOINS reussi si tout le geste a ete juge par passages,
+    # sinon la partie jugee (pauses retirees)
+    a, b = r.get("passage") or s.window(seq)
+    part = seq[a:b]
+    out["partie"] = (a, b)
+    out["fenetre"] = (a, b, len(seq)) if (b - a) < len(seq) else None
+    out["n_passages"] = r.get("n_passages", 1)
+    out["a_corriger"], out["legers"] = split_tips(s.explain(part, top=4))
+    out["duree_type"] = s.median_len
+    out["doigts"] = {n: z for n, (z, _) in s.finger_report(part).items()}
+    out["composantes"] = {COMPONENT_LABELS[k]: v for k, v in s.components_z(part).items()}
+    # part des natifs dont le geste est encore plus eloigne de la norme : 1 - p conforme environ
+    out["natifs_plus_loin"] = float(r["p"])
+    return out
+
+
+def seq_from_parquet(path, use_loc=True):
+    """Parquet (Kaggle ou video perso) -> sequence prete pour le coach, et emplacement connu ?"""
+    import pandas as pd
+    from src.video import merge_single_hand_labels
+    df = pd.read_parquet(path)
+    fixed = merge_single_hand_labels(df)
+    if not fixed.type.equals(df.type):           # etiquettes gauche/droite instables : corrigees
+        path = pathlib.Path(str(path)).with_name(pathlib.Path(str(path)).stem + "_main_unique.parquet")
+        fixed.to_parquet(path)
+    hand, loc, _ = load_hand_and_location(path)
+    has_loc = bool(np.isfinite(loc).all()) and len(loc) > 0
+    seq = with_location(hand, loc) if (use_loc and has_loc) else hand
+    return canonical(seq), has_loc
+
+
+def detection_gaps(path):
+    """Images ou la main n'a PAS ete detectee, entre la premiere et la derniere detection.
+    Le coach colle les images detectees bout a bout : un grand trou au milieu (main cachee par un
+    objet, sortie du cadre) fait juger un geste qui n'a jamais eu lieu.
+    Retourne (plus long trou en images, debut du trou, fin du trou)."""
+    import pandas as pd
+    df = pd.read_parquet(path)
+    hands = df[df.type.isin(["left_hand", "right_hand"])].dropna(subset=["x"])
+    frames = np.sort(hands.frame.unique())
+    if len(frames) < 2:
+        return 0, None, None
+    d = np.diff(frames)
+    k = int(np.argmax(d))
+    return int(d[k] - 1), int(frames[k] + 1), int(frames[k + 1] - 1)
+
+
+def keep_main_segment(path, gap_thr, ratio=1 / 3):
+    """Decoupe les images ou la main est detectee en segments separes par des trous de plus de
+    `gap_thr` images. Le plus long est le signe. Les autres, s'ils sont courts (moins de `ratio`
+    fois le principal), sont de la preparation (main vue un instant en reglant le telephone) :
+    on les ignore. Sinon, deux vrais morceaux de geste sont separes par un trou : on ne note pas.
+    Retourne (chemin a utiliser, None) ou (None, (trou, debut, fin)) pour refuser."""
+    import pandas as pd
+    df = pd.read_parquet(path)
+    hands = df[df.type.isin(["left_hand", "right_hand"])].dropna(subset=["x"])
+    frames = np.sort(hands.frame.unique())
+    if len(frames) < 2:
+        return path, None
+    cut = np.where(np.diff(frames) - 1 > gap_thr)[0]
+    segs = np.split(frames, cut + 1)
+    main = max(range(len(segs)), key=lambda i: len(segs[i]))
+    others = [g for i, g in enumerate(segs) if i != main]
+    if not others:
+        return path, None
+    if any(len(g) >= ratio * len(segs[main]) for g in others):
+        k = int(np.argmax(np.diff(frames)))
+        return None, (int(frames[k + 1] - frames[k] - 1), int(frames[k] + 1), int(frames[k + 1] - 1))
+    a, b = int(segs[main][0]), int(segs[main][-1])
+    out = pathlib.Path(str(path)).with_name(pathlib.Path(str(path)).stem + "_signe.parquet")
+    df[(df.frame >= a) & (df.frame <= b)].to_parquet(out)
+    return out, (sum(len(g) for g in others), a, b)
+
+
+def judged_part(coach, seq):
+    """La partie de la sequence que le coach a reellement jugee (pauses retirees)."""
+    a, b = coach.scorer.window(seq)
+    return seq[a:b]
+
+
+def nearest_native(coach, seq):
+    """Le geste natif le plus proche de la partie jugee (pour le dessin)."""
+    refs = coach.scorer.refs
+    s = judged_part(coach, seq)[:, :21]
+    k = min(refs, key=lambda k: dtw(s, refs[k][:, :21])[0])
+    return refs[k]
+
+
+BONES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11),
+         (11, 12), (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (0, 17), (17, 18), (18, 19), (19, 20)]
+
+
+def _frame(p):
+    """Une image de la main, poignet au centre, a la taille de la paume (comme le fait le coach)."""
+    p = p[:21, :2] - p[0, :2]
+    return p / (np.linalg.norm(p[9]) + 1e-9)
+
+
+def hand_figure(seq, ref, coach=None):
+    """Main testee (rouge) et natif proche (bleu) au debut, au milieu et a la fin de la partie
+    JUGEE, les deux gestes etant alignes dans le temps (DTW). L'orientation est conservee :
+    une main tournee differemment est une vraie difference."""
+    s = judged_part(coach, seq) if coach is not None else seq
+    _, path = dtw(s[:, :21], ref[:, :21])
+    fig, axes = plt.subplots(1, 3, figsize=(10, 3.6))
+    for ax, (name, t) in zip(axes, [("début", 0.0), ("milieu", 0.5), ("fin", 1.0)]):
+        i, j = path[int(round(t * (len(path) - 1)))]
+        for p, color, label in [(_frame(ref[j]), "tab:blue", "natif proche"), (_frame(s[i]), "tab:red", "geste testé")]:
+            for a, b in BONES:
+                ax.plot(p[[a, b], 0], p[[a, b], 1], color=color, lw=2, alpha=.8)
+            ax.scatter(p[:, 0], p[:, 1], c=color, s=10, label=label)
+        ax.invert_yaxis(); ax.set_aspect("equal"); ax.set_title(name)
+        ax.set_xticks([]); ax.set_yticks([])
+    axes[0].legend(loc="lower left", fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+def bar_figure(values, title, threshold=2.0):
+    """Barres horizontales en 'sigma' : 0 = typique, au-dela de 2 = inhabituel."""
+    names, vals = list(values), np.array(list(values.values()))
+    fig, ax = plt.subplots(figsize=(5, 0.45 * len(names) + 0.8))
+    colors = ["tab:red" if v > threshold else "tab:orange" if v > 1 else "tab:green" for v in vals]
+    ax.barh(names, vals, color=colors)
+    ax.axvline(threshold, color="gray", ls="--", lw=1)
+    ax.invert_yaxis(); ax.set_title(title, fontsize=10)
+    ax.set_xlabel("écart à la normale (0 = typique, > 2 = inhabituel)", fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+# ---- conseils lisibles ----
+_ACCENTS = [("plie", "plié"), ("debut", "début"), ("ecart", "écart"), ("ecartes", "écartés"),
+            ("serres", "serrés"), ("incline", "incliné"), ("tournee", "tournée"), ("hesitation", "hésitation"),
+            ("arret", "arrêt"), ("differente", "différente"), ("chez", "chez"), ("normale", "normale"), ("laterale", "latérale"),
+            ("exterieur", "extérieur")]
+SEUIL = 2.0      # au-dela de 2 ecarts-types : inhabituel
+
+
+def _fr(t):
+    for a, b in _ACCENTS:
+        t = re.sub(rf"\b{a}\b", b, t)
+    return t
+
+
+def split_tips(tips):
+    """Separe les conseils en (a corriger : ecart > 2, legers : ecart <= 2) et les rend lisibles :
+    '(1.5 sigma)' devient 'écart 1,5 (normal jusqu'à 2)'."""
+    strong, light = [], []
+    for t in tips:
+        m = re.search(r"([\d.]+) sigma\)", t)
+        z = float(m.group(1)) if m else 0.0
+        text = _fr(re.sub(r"\s*\(inhabituel pour ce doigt : ", " (", t))
+        text = re.sub(r"\(?([\d.]+) sigma\)", lambda m: f"(écart {m.group(1).replace('.', ',')} ; normal jusqu'à 2)", text)
+        (strong if z > SEUIL else light).append(text[0].upper() + text[1:])
+    return strong, light
+
+
+# ---------------- reconnaissance automatique du signe ----------------
+RECOGNIZER_FILE = ROOT / "models/reconnaissance.pt"
+
+
+def load_recognizer(path=RECOGNIZER_FILE):
+    """Le reconnaisseur entraine par scripts/train_recognizer.py, ou None s'il n'existe pas
+    encore (ou si torch n'est pas installe) : l'interface demande alors de choisir le signe."""
+    path = pathlib.Path(path)
+    if not path.exists():
+        return None
+    try:
+        from src.recognizer import Recognizer
+    except ImportError:
+        return None
+    return Recognizer.load(path)
+
+
+def recognize(rec, seq, top=3):
+    """Propose les signes les plus probables pour une sequence (T, 22, 3).
+    -> dict(top=[(signe, proba)], sur=bool). sur=False : le meilleur signe est sous le seuil
+    (signe inconnu, ambigu ou video atypique) ; l'interface le dit et laisse choisir."""
+    if rec is None or seq.shape[1] != 22:      # 22 = main + emplacement (epaules detectees)
+        return None
+    best, sure = rec.predict(seq, top=top)
+    return dict(top=[(s, float(p)) for s, p in best], sur=bool(sure), seuil=float(rec.threshold))

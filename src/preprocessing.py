@@ -29,3 +29,54 @@ def normalize(seq, hand):
 def preprocess(path):
     seq, hand = load_hand(path)
     return normalize(seq, hand), hand
+
+
+# ---------- emplacement et trajet de la main (parametres "emplacement" et "mouvement") ----------
+L_SHOULDER, R_SHOULDER = 11, 12          # indices MediaPipe Pose
+
+
+def _pose_track(df, idx, frames):
+    """Position (x, y) d'un point de pose pour chaque frame demandee (trous interpoles)."""
+    p = df[(df.type == "pose") & (df.landmark_index == idx)].set_index("frame")[["x", "y"]]
+    p = p.reindex(frames).interpolate(limit_direction="both")
+    return p.to_numpy(dtype=np.float32)
+
+
+def load_hand_and_location(path):
+    """Retourne (main T x 21 x 3 normalisee, emplacement T x 2, nom de la main).
+
+    Emplacement = position du poignet par rapport au milieu des epaules, divisee par la
+    largeur des epaules, dans le repere des epaules (x le long de la ligne des epaules,
+    y perpendiculaire, vers le bas ; x en miroir pour les mains gauches). C'est ce que le pretraitement de la main jette en mettant le poignet a
+    l'origine : OU se fait le geste et QUEL trajet il suit.
+    Si la pose est absente, l'emplacement vaut NaN (le scoreur l'ignorera).
+    """
+    df = pd.read_parquet(path)
+    hand = max(HANDS, key=lambda h: df[df.type == h].x.notna().sum())
+    sub = df[df.type == hand].sort_values(["frame", "landmark_index"])
+    frames = sub.frame.unique()
+    arr = sub[["x", "y", "z"]].to_numpy(dtype=np.float32).reshape(-1, 21, 3)
+    keep = ~np.isnan(arr).any(axis=(1, 2))
+    arr, frames = arr[keep], frames[keep]
+    if (df.type == "pose").any():
+        ls, rs = _pose_track(df, L_SHOULDER, frames), _pose_track(df, R_SHOULDER, frames)
+        center = (ls + rs) / 2
+        width = np.nanmedian(np.linalg.norm(ls - rs, axis=1))
+        loc = (arr[:, WRIST, :2] - center) / (width + 1e-8)
+        # repere des epaules : l'axe x suit la ligne des epaules (insensible a une camera penchee)
+        d = ls - rs
+        ang = np.arctan2(np.nanmedian(d[:, 1]), np.nanmedian(d[:, 0]))
+        c, s = np.cos(-ang), np.sin(-ang)
+        loc = loc @ np.array([[c, -s], [s, c]]).T
+    else:
+        loc = np.full((len(arr), 2), np.nan, dtype=np.float32)
+    if hand == "left_hand":
+        loc[:, 0] *= -1
+    return normalize(arr, hand), loc.astype(np.float32), hand
+
+
+def with_location(hand, loc):
+    """Assemble main (T, 21, 3) + emplacement (T, 2) en une sequence (T, 22, 3)."""
+    extra = np.zeros((len(hand), 1, 3), dtype=np.float32)
+    extra[:, 0, :2] = np.nan_to_num(loc)
+    return np.concatenate([hand.astype(np.float32), extra], 1)

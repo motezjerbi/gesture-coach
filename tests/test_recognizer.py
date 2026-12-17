@@ -1,0 +1,44 @@
+"""Reconnaissance automatique du signe, sur deux signes synthetiques bien distincts."""
+import numpy as np
+import pytest
+torch = pytest.importorskip("torch")
+from src.recognizer import Recognizer
+from src.synthetic import population
+from src import degradations as dg
+from src import app_logic as al
+
+
+def _with_point(seqs, x):
+    """Ajoute un 22e point (l'emplacement du poignet) a chaque sequence."""
+    return [np.concatenate([s, np.full((len(s), 1, 3), x)], 1) for s in seqs]
+
+
+def _two_signs(n, rng):
+    a = list(population(n, rng=rng).values())
+    b = [dg.finger_flexion(s, 70, finger="index", sign=1) for s in a]
+    return {"ouvert": _with_point(a, 0.0), "index_plie": _with_point(b, 0.5)}
+
+
+def test_reconnait_et_sauve(tmp_path):
+    train = _two_signs(24, 0)
+    rec = Recognizer.train(train, epochs=8, log=None)
+    test = _two_signs(6, 1)
+    good = sum(rec.predict(s)[0][0][0] == k for k, v in test.items() for s in v)
+    assert good >= 10                                   # 12 gestes, 2 signes
+    rec.save(tmp_path / "r.pt")
+    rec2 = Recognizer.load(tmp_path / "r.pt")
+    s = test["ouvert"][0]
+    assert rec2.threshold == rec.threshold
+    assert np.allclose(list(rec.proba(s).values()), list(rec2.proba(s).values()), atol=1e-5)
+    out = al.recognize(rec2, s)
+    assert [k for k, _ in out["top"]][0] in train and 0 <= out["top"][0][1] <= 1 and len(out["top"]) == 2
+    assert al.recognize(rec2, s[:, :21]) is None        # sans les epaules : pas de reconnaissance
+    assert al.load_recognizer(tmp_path / "absent.pt") is None
+
+
+def test_synonymes_appris_comme_un_seul_signe():
+    data = _two_signs(8, 2)
+    data = {"cat": data["ouvert"][:4], "kitty": data["ouvert"][4:], "index_plie": data["index_plie"]}
+    rec = Recognizer.train(data, epochs=1, log=None, width=0.5)
+    assert rec.signs == ["cat", "index_plie"]
+    assert len(rec.proba(data["kitty"][0])) == 2
