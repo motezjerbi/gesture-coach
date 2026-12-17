@@ -135,3 +135,9 @@
 ## Juger le geste en entier
 - Demande de Lolo après « drink » : ne plus juger seulement le meilleur passage. Trois variantes mesurées ; retenue : moyenne de tous les passages, calibrée sur des natifs jamais vus mis au format vidéo perso.
 - Détection sur vidéos longues : hésitation 52 → 99 %, index 31 → 41 %, faute sur 1 répétition sur 3 : 11 → 21 %. Fausses fautes sur bons gestes longs 5,1 % en moyenne (5 % promis, garantie désormais empirique sur ces vidéos). « drink » de Lolo : incertain (p = 0,15). Détails : docs/RELIABILITY.md.
+
+## Reconnaissance automatique du signe
+- Demande de Lolo : ne plus choisir le signe dans une liste. Essais : zones normales des coaches (30 % de bon signe), plus proche voisin DTW (79 %), petit réseau SignNet entraîné avec des gestes mis au format vidéo perso (retenu : 85 %, 93 % dans le top 3).
+- Signe inconnu refusé 42 % du temps seulement : l'interface montre donc le top 3, choisit le premier, et laisse corriger en un clic. Sous 40 % de confiance, elle demande.
+- Vidéos de Lolo : drink reconnu ; bye pris pour fireman, et le coach fireman lui-même le trouve conforme (p = 0,79) : signes trop proches pour cette vidéo. Détails : docs/RECOGNITION.md.
+

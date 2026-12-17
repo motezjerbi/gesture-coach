@@ -19,6 +19,11 @@ def get_coach(sign, use_loc):
     return al.build_coach(sign, use_loc)
 
 
+@st.cache_resource(show_spinner=False)
+def get_recognizer():
+    return al.load_recognizer()
+
+
 def show_result(res, seq, pack):
     st.subheader(res["titre"])
     getattr(st, res["niveau"])(res["texte"])
@@ -71,21 +76,32 @@ signs = al.list_signs()
 if not signs:
     st.error("Aucun signe trouvé dans data/processed/. Lancez d'abord scripts/build_signs.py (voir README).")
     st.stop()
-sign = st.sidebar.selectbox("Signe à travailler", signs, index=signs.index("bye") if "bye" in signs else 0)
 use_loc = st.sidebar.checkbox("Tenir compte de la position de la main par rapport au corps", value=True)
-with st.spinner(f"Construction du coach pour « {sign} » (une seule fois, ~1 min)…"):
-    pack = get_coach(sign, use_loc)
-st.sidebar.success(f"Coach prêt : {pack['n_refs']} gestes de natifs appris.")
+rec = get_recognizer()
+if rec is None:
+    st.sidebar.warning("Reconnaissance automatique pas encore installée : lancez une fois "
+                       "`python scripts/train_recognizer.py` (~5 min), puis rechargez la page.")
+else:
+    st.sidebar.success(f"Reconnaissance automatique prête ({len(rec.signs)} signes connus).")
 st.sidebar.caption("Verdict : ✅ conforme · 🟡 incertain · ❌ faute probable · ⚪ pas de note "
                    "(vidéo trop courte, trop longue ou trop bruitée).")
 
-st.title(f"Coach pour le signe « {sign} »")
-tab1, tab2 = st.tabs(["🧪 Tester avec un geste de natif", "🎥 Ma vidéo"])
+st.title("🤟 Gesture Coach")
+tab2, tab1 = st.tabs(["🎥 Ma vidéo", "🧪 Tester avec un geste de natif"])
+
+
+def coach_for(sign, loc):
+    with st.spinner(f"Construction du coach pour « {sign} » (une seule fois par signe, ~30 s)…"):
+        return get_coach(sign, loc)
+
 
 # ---------------- onglet 1 : natif, eventuellement abime ----------------
 with tab1:
-    st.write("Ces gestes de signeurs natifs n'ont **pas** servi à construire le coach. "
-             "Vous pouvez en abîmer un volontairement pour voir si le coach repère la faute.")
+    sign1 = st.selectbox("Signe", signs, index=signs.index("bye") if "bye" in signs else 0, key="s1")
+    pack = coach_for(sign1, use_loc)
+    st.write(f"Coach prêt : {pack['n_refs']} gestes de natifs appris. Ces gestes de natifs-ci n'ont "
+             "**pas** servi à construire le coach. Vous pouvez en abîmer un volontairement pour voir "
+             "si le coach repère la faute.")
     keys = list(pack["demo"])
     c1, c2, c3 = st.columns(3)
     k = c1.selectbox("Geste de natif", keys, format_func=lambda x: f"natif n°{keys.index(x) + 1}")
@@ -99,47 +115,92 @@ with tab1:
     if st.button("Juger ce geste", type="primary", key="b1"):
         show_result(al.judge(pack["coach"], seq), seq, pack)
 
+
+def read_video(up):
+    """Video ou parquet depose -> chemin du parquet du signe principal, ou None (message affiche)."""
+    tmp = pathlib.Path(tempfile.mkdtemp())
+    path = tmp / up.name
+    path.write_bytes(up.getvalue())
+    if path.suffix.lower() != ".parquet":
+        try:
+            from src.video import video_to_dataframe
+        except ImportError:
+            st.error("MediaPipe n'est pas installé : `pip install mediapipe opencv-python`")
+            return None
+        bar = st.progress(0.0, text="Détection de la main image par image…")
+        df, n, with_hand = video_to_dataframe(path, progress=lambda f: bar.progress(f))
+        bar.empty()
+        st.session_state["lecture"] = f"{n} images lues, main détectée sur {with_hand}."
+        if with_hand == 0:
+            st.error("Aucune main détectée. Vérifiez la lumière et que la main est entière dans l'image.")
+            return None
+        path = path.with_suffix(".parquet")
+        df.to_parquet(path)
+    return path
+
+
 # ---------------- onglet 2 : video perso ----------------
 with tab2:
-    st.write("Filmez-vous en faisant le signe (téléphone ou webcam), **main et épaules visibles**, "
-             "bonne lumière, un seul signe par vidéo. Puis déposez le fichier ici.")
+    st.write("Filmez-vous en faisant **un** signe (téléphone ou webcam), **main et épaules visibles**, "
+             "bonne lumière. Déposez le fichier : le coach reconnaît le signe, puis le juge.")
     up = st.file_uploader("Vidéo (mp4, mov, avi, webm) ou points déjà extraits (.parquet)",
                           type=["mp4", "mov", "avi", "webm", "mkv", "parquet"])
     if up is not None and st.button("Analyser ma vidéo", type="primary", key="b2"):
-        tmp = pathlib.Path(tempfile.mkdtemp())
-        path = tmp / up.name
-        path.write_bytes(up.getvalue())
-        if path.suffix.lower() != ".parquet":
-            try:
-                from src.video import video_to_dataframe
-            except ImportError:
-                st.error("MediaPipe n'est pas installé : `pip install mediapipe opencv-python`")
-                st.stop()
-            bar = st.progress(0.0, text="Détection de la main image par image…")
-            df, n, with_hand = video_to_dataframe(path, progress=lambda f: bar.progress(f))
-            bar.empty()
-            st.caption(f"{n} images lues, main détectée sur {with_hand}.")
-            if with_hand == 0:
-                st.error("Aucune main détectée. Vérifiez la lumière et que la main est entière dans l'image.")
-                st.stop()
-            path = path.with_suffix(".parquet")
-            df.to_parquet(path)
-        kept, info = al.keep_main_segment(path, max(10, 0.5 * pack["coach"].scorer.median_len))
-        if kept is None:
-            gap, g0, g1 = info
-            st.subheader("⚪ Le coach ne note pas")
-            st.info(f"La main n'est pas détectée pendant {gap} images au milieu du geste "
-                    f"(images {g0 + 1} à {g1 + 1}) : une partie du geste est invisible pour le coach, "
-                    "il jugerait un geste incomplet ou recollé. Causes fréquentes : un objet tenu dans la "
-                    "main (les signes se font à vide), la main qui sort du cadre, la main devant le visage "
-                    "ou floue. Refaites la vidéo avec la main bien visible du début à la fin.")
-            st.stop()
-        if info:
-            st.caption(f"{info[0]} images où la main n'apparaît qu'un instant, loin du signe (préparation), "
-                       f"ont été ignorées ; le signe est cherché dans les images {info[1] + 1} à {info[2] + 1}.")
-        seq, has_loc = al.seq_from_parquet(kept, use_loc=pack["loc"])
-        coach_pack = pack
-        if pack["loc"] and not has_loc:
-            st.warning("Épaules non détectées : le coach juge seulement la forme de la main.")
-            coach_pack = get_coach(sign, False)
-        show_result(al.judge(coach_pack["coach"], seq), seq, coach_pack)
+        st.session_state["video"] = (up.file_id, read_video(up))
+    video = st.session_state.get("video")
+    if up is None or video is None or video[0] != up.file_id or video[1] is None:
+        st.stop()
+    path = video[1]
+    if st.session_state.get("lecture"):
+        st.caption(st.session_state["lecture"])
+    kept, info = al.keep_main_segment(path, 10)
+    if kept is None:
+        gap, g0, g1 = info
+        st.subheader("⚪ Le coach ne note pas")
+        st.info(f"La main n'est pas détectée pendant {gap} images au milieu du geste "
+                f"(images {g0 + 1} à {g1 + 1}) : une partie du geste est invisible pour le coach, "
+                "il jugerait un geste incomplet ou recollé. Causes fréquentes : un objet tenu dans la "
+                "main (les signes se font à vide), la main qui sort du cadre, la main devant le visage "
+                "ou floue. Refaites la vidéo avec la main bien visible du début à la fin.")
+        st.stop()
+    if info:
+        st.caption(f"{info[0]} images où la main n'apparaît qu'un instant, loin du signe (préparation), "
+                   f"ont été ignorées ; le signe est cherché dans les images {info[1] + 1} à {info[2] + 1}.")
+
+    # --- 1. quel signe ? ---
+    seq_full, has_loc = al.seq_from_parquet(kept, use_loc=True)
+    reco = al.recognize(rec, seq_full)
+    st.subheader("1. Quel signe ?")
+    AUTRE = "Autre signe…"
+    if reco is None:
+        if rec is not None and not has_loc:
+            st.warning("Épaules non détectées : la reconnaissance automatique a besoin des épaules. "
+                       "Choisissez le signe.")
+        options, default = [], None
+    else:
+        options = [s for s, _ in reco["top"]]
+        names = {s: f"{s} ({100 * p:.0f} %)" for s, p in reco["top"]}
+        best, pbest = reco["top"][0]
+        if reco["sur"]:
+            st.success(f"Signe reconnu : **{best}** (confiance {100 * pbest:.0f} %). "
+                       "Si ce n'est pas le bon, choisissez-en un autre ci-dessous.")
+        else:
+            st.warning(f"Signe pas reconnu avec assez de confiance (meilleur : {best}, {100 * pbest:.0f} % ; "
+                       f"il faut au moins {100 * reco['seuil']:.0f} %). Le signe n'est peut-être pas "
+                       "dans la liste apprise, ou la vidéo est atypique. Choisissez le signe que vous avez fait.")
+    if options:
+        choice = st.radio("Signe à juger", options + [AUTRE], horizontal=True,
+                          format_func=lambda s: names.get(s, s), index=0 if reco["sur"] else len(options))
+    else:
+        choice = AUTRE
+    if choice == AUTRE:
+        choice = st.selectbox("Choisir le signe", signs, index=signs.index("bye") if "bye" in signs else 0)
+
+    # --- 2. le jugement ---
+    st.subheader(f"2. Jugement du signe « {choice} »")
+    pack = coach_for(choice, use_loc)
+    seq, has_loc2 = al.seq_from_parquet(kept, use_loc=pack["loc"])
+    if pack["loc"] and not has_loc2:
+        st.warning("Épaules non détectées : le coach juge seulement la forme de la main.")
+        pack = coach_for(choice, False)
+    show_result(al.judge(pack["coach"], seq), seq, pack)

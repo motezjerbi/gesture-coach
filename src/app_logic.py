@@ -253,3 +253,30 @@ def split_tips(tips):
         text = re.sub(r"\(?([\d.]+) sigma\)", lambda m: f"(écart {m.group(1).replace('.', ',')} ; normal jusqu'à 2)", text)
         (strong if z > SEUIL else light).append(text[0].upper() + text[1:])
     return strong, light
+
+
+# ---------------- reconnaissance automatique du signe ----------------
+RECOGNIZER_FILE = ROOT / "models/reconnaissance.pt"
+
+
+def load_recognizer(path=RECOGNIZER_FILE):
+    """Le reconnaisseur entraine par scripts/train_recognizer.py, ou None s'il n'existe pas
+    encore (ou si torch n'est pas installe) : l'interface demande alors de choisir le signe."""
+    path = pathlib.Path(path)
+    if not path.exists():
+        return None
+    try:
+        from src.recognizer import Recognizer
+    except ImportError:
+        return None
+    return Recognizer.load(path)
+
+
+def recognize(rec, seq, top=3):
+    """Propose les signes les plus probables pour une sequence (T, 22, 3).
+    -> dict(top=[(signe, proba)], sur=bool). sur=False : le meilleur signe est sous le seuil
+    (signe inconnu, ambigu ou video atypique) ; l'interface le dit et laisse choisir."""
+    if rec is None or seq.shape[1] != 22:      # 22 = main + emplacement (epaules detectees)
+        return None
+    best, sure = rec.predict(seq, top=top)
+    return dict(top=[(s, float(p)) for s, p in best], sur=bool(sure), seuil=float(rec.threshold))

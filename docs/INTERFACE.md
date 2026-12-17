@@ -18,17 +18,21 @@ git pull origin claude/project-thread-qdpawd
 pip install -r requirements.txt
 ```
 ```
+python scripts/train_recognizer.py
+```
+(une seule fois, ~5 min : apprend à reconnaître les 21 signes ; à refaire seulement si on ajoute des signes)
+```
 streamlit run app.py
 ```
 Puis ouvrez **http://localhost:8501** dans votre navigateur Windows (Chrome, Edge…).
 Pour arrêter : revenez dans le terminal et appuyez sur `Ctrl + C`.
 
-La première fois qu'on choisit un signe, le coach se construit (~1 min). Ensuite c'est immédiat.
+La première fois qu'un signe est jugé, son coach se construit (~30 s). Ensuite c'est immédiat.
 
 ## Ce qu'on peut faire
-**Barre de gauche** : choisir le signe (les 20 signes de `data/processed`).
+**Barre de gauche** : position de la main par rapport au corps (à garder cochée), état de la reconnaissance automatique.
 
-**Onglet « Tester avec un geste de natif »** : des gestes de signeurs natifs que le coach n'a
+**Onglet « Tester avec un geste de natif »** : choisir un signe, puis des gestes de signeurs natifs que le coach n'a
 jamais vus. On peut en abîmer un volontairement (index trop plié, hésitation, main tournée…)
 et régler l'intensité, puis cliquer sur **Juger ce geste**. C'est la façon la plus simple de
 voir le coach réagir (ou de le prendre en défaut).
@@ -39,6 +43,13 @@ voir le coach réagir (ou de le prendre en défaut).
 Conseils : main **et épaules** visibles, bonne lumière, un seul signe par vidéo, quelques
 secondes. Le coach détecte la main et les épaules image par image, puis juge.
 On peut aussi déposer un fichier `.parquet` déjà extrait.
+
+**Plus besoin de choisir le signe** : le coach le reconnaît (étape « 1. Quel signe ? ») et affiche
+les 3 signes les plus probables. Le premier est choisi d'office ; si ce n'est pas le bon, cliquez sur un
+autre ou sur « Autre signe… ». S'il n'est pas sûr (moins de 40 %), il le dit et vous choisissez.
+Puis vient l'étape « 2. Jugement ». Fiabilité de la reconnaissance : [RECOGNITION.md](RECOGNITION.md).
+
+![Reconnaissance automatique](img/interface_reconnaissance.png)
 
 ![Onglet vidéo](img/interface_video.png)
 

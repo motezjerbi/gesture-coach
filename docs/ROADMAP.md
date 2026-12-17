@@ -22,6 +22,7 @@ précédents sur le même banc d'essai. Un modèle n'est « meilleur » que s'il
 | 5 | **Feedback explicable** : soft-DTW vers un prototype appris + attribution par articulation et par instant | CPU/GPU | à faire |
 | 6 | **Fiabilité** : ensemble de modèles + prédiction conforme → le coach peut s'abstenir | CPU | ✅ garantie vérifiée (1 % de fausses fautes) ; détection à améliorer |
 | 6b | **Précision des doigts** (v3) : courbure par doigt, chaque écart jugé à sa propre échelle | CPU | ✅ index/majeur/pouce mieux vus, garantie conservée (3 %) ; limite = variabilité des natifs |
+| 7 | **Reconnaissance automatique du signe** : réseau SignNet, top 3 + confirmation | CPU | ✅ 85 % bon signe, 93 % dans le top 3 ; signes proches (bye / fireman) à départager par l'utilisateur |
 
 ## Le banc d'essai (phase 1), en une phrase
 On abîme volontairement de bons gestes d'une quantité connue (doigt plié de 30°, main tournée,

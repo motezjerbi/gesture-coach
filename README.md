@@ -8,6 +8,12 @@ streamlit run app.py
 ```
 puis ouvrir http://localhost:8501 dans le navigateur. Guide pas à pas : [docs/INTERFACE.md](docs/INTERFACE.md).
 
+Pour que le coach reconnaisse seul le signe de votre vidéo, entraînez une fois la reconnaissance (~5 min) :
+```
+python scripts/train_recognizer.py
+```
+Détails : [docs/RECOGNITION.md](docs/RECOGNITION.md).
+
 ## Pipeline
 vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert → score + conseils
 
@@ -35,10 +41,11 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - scripts/coach_v2.py : note et conseils v2 pour une séquence du dataset ou votre vidéo
 - app.py + src/app_logic.py : interface dans le navigateur (Streamlit)
 - src/video.py : vidéo → points MediaPipe (main + épaules)
+- src/recognizer.py + scripts/train_recognizer.py : reconnaissance automatique du signe (réseau SignNet)
 - tests/ : tests automatiques (`python -m pytest -q`)
 
 ## Vers un modèle robuste
-Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA.md](docs/DATA.md). Encodeur : [docs/ENCODER.md](docs/ENCODER.md). Fiabilité : [docs/RELIABILITY.md](docs/RELIABILITY.md). Doigts : [docs/FINGERS.md](docs/FINGERS.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
+Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA.md](docs/DATA.md). Encodeur : [docs/ENCODER.md](docs/ENCODER.md). Fiabilité : [docs/RELIABILITY.md](docs/RELIABILITY.md). Doigts : [docs/FINGERS.md](docs/FINGERS.md). Reconnaissance : [docs/RECOGNITION.md](docs/RECOGNITION.md). Banc d'essai : [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Avancement
 - [x] 1-4 Environnement, Kaggle, données, inspection
