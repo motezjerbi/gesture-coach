@@ -12,12 +12,14 @@ coach de ce signe. Aucune liste à choisir. Une correction reste possible, repli
    le temps, puis une probabilité par signe appris. La vidéo est lue 4 fois (entière, début ou fin
    un peu coupés) et les probabilités sont moyennées.
    Les signes qui se font de la même façon en ASL (`cat` et `kitty`) sont appris comme un seul signe.
-3. Entraînement (`scripts/train_recognizer.py` : ~1 min pour 21 signes, ~15-20 min pour 80 signes sur CPU) avec des gestes **abîmés exprès**
+3. Entraînement (`scripts/train_recognizer.py` : ~1 min pour 21 signes, ~30 min pour 80 signes sur CPU) avec des gestes **abîmés exprès**
    pour ressembler à une vidéo perso : plus lent / plus rapide, répété 1 à 3 fois avec des pauses,
    caméra penchée, bruit, début et fin coupés.
    Les angles sont calculés une seule fois, les variations sont faites directement sur eux :
    8 fois plus rapide qu'au début (Lolo, 80 signes : 77 min avec l'ancienne version).
-4. Si la meilleure probabilité est sous **40 %**, le coach juge quand même le signe le plus probable,
+4. Réglages automatiques selon le nombre de signes : jusqu'à 30 signes, 40 époques et seuil 40 % ;
+   au-delà, 80 époques et seuil 30 % (voir « Avec 80 signes »). Modifiables : `--epochs`, `--seuil`.
+   Si la meilleure probabilité est sous le seuil, le coach juge quand même le signe le plus probable,
    mais prévient que le jugement est à prendre avec prudence.
 
 Le modèle n'est **pas** dans git (dossier `models/`, comme les données) : chacun l'entraîne une fois.
@@ -50,10 +52,29 @@ Un signe inconnu est donc souvent pris pour un signe connu : l'interface affiche
 confiance et les 2 signes suivants, pour que l'on sache quand se méfier.
 
 ## Avec 80 signes (machine de Lolo)
-Première version, 80 signes, 28 823 gestes : 77 min d'entraînement, perte finale 1,48 (contre 0,73
-pour 21 signes). Le réseau était trop petit pour autant de signes. La vidéo drink de Lolo est sortie
-kitty 22 %, cat 21 %, drink 18 %. kitty et cat sont le même geste en ASL, d'où leur regroupement.
-À mesurer sur la machine de Lolo avec la nouvelle version : `python scripts/train_recognizer.py --eval`.
+Première version : 77 min d'entraînement, perte finale 1,48 (réseau trop petit). La vidéo drink de
+Lolo est sortie kitty 22 %, cat 21 %, drink 18 % (kitty et cat : même geste, désormais regroupés).
+
+Version 2 (réseau 2× plus grand, 40 époques), `--eval` chez Lolo, 76 signes connus, 5 300 gestes :
+
+| | Bon signe | Dans le top 3 |
+|---|---|---|
+| Natifs jamais vus | 78,1 % | 91,1 % |
+| Format vidéo perso | 77,3 % | 91,6 % |
+
+| Seuil | Signe inconnu refusé | Signe connu accepté |
+|---|---|---|
+| 0,3 (retenu pour 80 signes) | 65 % | 80 % |
+| 0,4 | 78 % | 69 % |
+| 0,5 | 87 % | 56 % |
+
+Avec 80 signes la confiance se répartit sur plus de choix : au seuil 0,4, 31 % des bons signes
+étaient signalés « peu de confiance ». Le seuil ne bloque rien (il affiche un avertissement), d'où 0,3.
+La vidéo drink de Lolo : **drink 53 %**, cat 6 %, old 5 %, puis jugée incertain (p = 0,18), comme avant.
+
+La perte baissait encore à la 40e époque (1,07) : 80 époques par défaut au-delà de 30 signes.
+Vérifié sur 21 signes que 80 époques n'abîment rien (bon signe 86,4 % dans les deux cas, format
+vidéo perso 84,8 → 85,6 %). Le gain à 80 signes reste à mesurer chez Lolo.
 
 ## Sur les vidéos de Lolo
 | Vidéo | Proposé | Réalité |

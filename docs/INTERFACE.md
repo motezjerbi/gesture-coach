@@ -20,7 +20,7 @@ pip install -r requirements.txt
 ```
 python scripts/train_recognizer.py
 ```
-(une seule fois, ~15-20 min pour 80 signes : apprend à reconnaître les signes ; à refaire seulement si on ajoute des signes)
+(une seule fois, ~30 min pour 80 signes : apprend à reconnaître les signes ; à refaire seulement si on ajoute des signes)
 ```
 streamlit run app.py
 ```
@@ -45,8 +45,8 @@ secondes. Le coach détecte la main et les épaules image par image, puis juge.
 On peut aussi déposer un fichier `.parquet` déjà extrait.
 
 **Aucun signe à choisir** : le coach le reconnaît tout seul (étape « 1. Signe reconnu », avec sa
-confiance et les 2 signes suivants), puis le juge directement (étape « 2. Jugement »). Sous 40 % de
-confiance, il prévient que le jugement est à prendre avec prudence. Une correction reste possible
+confiance et les 2 signes suivants), puis le juge directement (étape « 2. Jugement »). Sous le seuil de
+confiance (30 % avec 80 signes), il prévient que le jugement est à prendre avec prudence. Une correction reste possible
 dans « Ce n'est pas le bon signe ? (facultatif) », repliée par défaut. Fiabilité de la reconnaissance : [RECOGNITION.md](RECOGNITION.md).
 
 ![Reconnaissance automatique](img/interface_reconnaissance.png)

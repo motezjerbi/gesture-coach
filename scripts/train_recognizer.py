@@ -1,7 +1,7 @@
 """Entraine la reconnaissance automatique du signe sur tous les signes de data/processed.
 
 Usage :
-  python scripts/train_recognizer.py            # entraine sur tout, sauve models/reconnaissance.pt (~1 min pour 21 signes, ~15-20 min pour 80 signes)
+  python scripts/train_recognizer.py            # entraine sur tout, sauve models/reconnaissance.pt (~2 min pour 21 signes, ~30 min pour 80 signes)
   python scripts/train_recognizer.py --max-par-signe 150   # plus rapide si beaucoup de signes
   python scripts/train_recognizer.py --eval     # mesure d'abord la precision (natifs mis de cote,
                                                 # format video perso, signes inconnus) puis entraine
@@ -16,7 +16,8 @@ from src.app_logic import list_signs, load_sign
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--eval", action="store_true")
-ap.add_argument("--epochs", type=int, default=40)
+ap.add_argument("--epochs", type=int, default=None, help="defaut : 40 jusqu'a 30 signes, 80 au-dela")
+ap.add_argument("--seuil", type=float, default=None, help="confiance minimale ; defaut : 0,4 jusqu'a 30 signes, 0,3 au-dela")
 ap.add_argument("--largeur", type=float, default=2.0, help="taille du reseau (1 = petit, 2 = defaut)")
 ap.add_argument("--max-par-signe", type=int, default=None,
                 help="garder au plus N gestes par signe (entrainement plus court sur beaucoup de signes)")
@@ -29,6 +30,14 @@ if args.max_par_signe:
     pick = np.random.default_rng(0)
     data = {s: [v[i] for i in sorted(pick.permutation(len(v))[:args.max_par_signe])] for s, v in data.items()}
 print(f"{len(signs)} signes, {sum(map(len, data.values()))} gestes")
+# Plus il y a de signes, plus la confiance se repartit et plus il faut d'entrainement.
+# Mesures (docs/RECOGNITION.md) : 21 signes -> 40 epoques suffisent, seuil 0,4 ;
+# 80 signes -> la perte baissait encore a 40 epoques, et au seuil 0,4 31 % des bons signes
+# etaient signales « peu de confiance » (20 % au seuil 0,3).
+many = len(signs) > 30
+args.epochs = args.epochs or (80 if many else 40)
+args.seuil = args.seuil or (0.3 if many else 0.4)
+print(f"{args.epochs} epoques, seuil de confiance {args.seuil}")
 
 if args.eval:
     rng = np.random.default_rng(0)
@@ -66,7 +75,7 @@ if args.eval:
 
 t = time.time()
 rec = Recognizer.train(data, epochs=args.epochs, width=args.largeur)
-rec.threshold = 0.4          # mesure : 88 % des signes connus acceptes, 42 % des inconnus refuses
+rec.threshold = args.seuil
 out = ROOT / "models/reconnaissance.pt"; out.parent.mkdir(exist_ok=True)
 rec.save(out)
 print(f"modele entraine sur {len(rec.signs)} signes en {time.time() - t:.0f} s -> {out}")

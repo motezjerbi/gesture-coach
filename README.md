@@ -8,7 +8,7 @@ streamlit run app.py
 ```
 puis ouvrir http://localhost:8501 dans le navigateur. Guide pas à pas : [docs/INTERFACE.md](docs/INTERFACE.md).
 
-Pour que le coach reconnaisse seul le signe de votre vidéo, entraînez une fois la reconnaissance (~1 min pour 21 signes, ~15-20 min pour 80) :
+Pour que le coach reconnaisse seul le signe de votre vidéo, entraînez une fois la reconnaissance (~2 min pour 21 signes, ~30 min pour 80) :
 ```
 python scripts/train_recognizer.py
 ```

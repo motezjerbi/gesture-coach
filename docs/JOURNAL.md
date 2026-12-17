@@ -147,3 +147,7 @@
 - Vérification des candidats par leurs coaches : essayée, aucun gain, écartée.
 - Interface : le signe reconnu est jugé directement ; correction repliée et facultative.
 
+## Reconnaissance à 80 signes, réglages automatiques
+- --eval chez Lolo (76 signes connus) : 78,1 % bon signe, 91,1 % top 3 ; format vidéo perso 77,3 %. Sa vidéo drink : reconnue à 53 %, sans aucune sélection.
+- Seuil adapté au nombre de signes (0,3 au-delà de 30 signes : 80 % des bons signes sans avertissement, 65 % des inconnus signalés) et 80 époques (la perte baissait encore). Vérifié sans perte sur 21 signes.
+
