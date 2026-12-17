@@ -51,4 +51,4 @@ def test_main_vue_un_instant_avant_le_signe_ignoree(tmp_path):
     assert set(pd.read_parquet(kept).frame) == set(range(56, 202))
     # deux vrais morceaux de geste separes par un trou : refus
     kept, info = al.keep_main_segment(video(list(range(0, 40)) + list(range(80, 120)), "b.parquet"), 10)
-    assert kept is None and info == (39, 40, 79)
+    assert kept is None and info == (40, 40, 79)
