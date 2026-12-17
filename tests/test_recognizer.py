@@ -34,3 +34,11 @@ def test_reconnait_et_sauve(tmp_path):
     assert [k for k, _ in out["top"]][0] in train and 0 <= out["top"][0][1] <= 1 and len(out["top"]) == 2
     assert al.recognize(rec2, s[:, :21]) is None        # sans les epaules : pas de reconnaissance
     assert al.load_recognizer(tmp_path / "absent.pt") is None
+
+
+def test_synonymes_appris_comme_un_seul_signe():
+    data = _two_signs(8, 2)
+    data = {"cat": data["ouvert"][:4], "kitty": data["ouvert"][4:], "index_plie": data["index_plie"]}
+    rec = Recognizer.train(data, epochs=1, log=None, width=0.5)
+    assert rec.signs == ["cat", "index_plie"]
+    assert len(rec.proba(data["kitty"][0])) == 2

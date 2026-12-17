@@ -1,7 +1,8 @@
 """Entraine la reconnaissance automatique du signe sur tous les signes de data/processed.
 
 Usage :
-  python scripts/train_recognizer.py            # entraine sur tout, sauve models/reconnaissance.pt (~5 min CPU)
+  python scripts/train_recognizer.py            # entraine sur tout, sauve models/reconnaissance.pt (~1 min pour 21 signes, ~15-20 min pour 80 signes)
+  python scripts/train_recognizer.py --max-par-signe 150   # plus rapide si beaucoup de signes
   python scripts/train_recognizer.py --eval     # mesure d'abord la precision (natifs mis de cote,
                                                 # format video perso, signes inconnus) puis entraine
 """
@@ -9,18 +10,24 @@ import argparse, pathlib, sys, time
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import numpy as np
-from src.recognizer import Recognizer
+from src.recognizer import Recognizer, SYNONYMS
 from src.reliability import long_version
 from src.app_logic import list_signs, load_sign
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--eval", action="store_true")
-ap.add_argument("--epochs", type=int, default=25)
+ap.add_argument("--epochs", type=int, default=40)
+ap.add_argument("--largeur", type=float, default=2.0, help="taille du reseau (1 = petit, 2 = defaut)")
+ap.add_argument("--max-par-signe", type=int, default=None,
+                help="garder au plus N gestes par signe (entrainement plus court sur beaucoup de signes)")
 ap.add_argument("--inconnus", type=int, default=4, help="signes retires pour tester le refus d'un signe inconnu")
 args = ap.parse_args()
 
 signs = [s for s in list_signs() if (ROOT / f"data/processed/{s}_loc.npz").exists()]
 data = {s: list(load_sign(s).values()) for s in signs}
+if args.max_par_signe:
+    pick = np.random.default_rng(0)
+    data = {s: [v[i] for i in sorted(pick.permutation(len(v))[:args.max_par_signe])] for s, v in data.items()}
 print(f"{len(signs)} signes, {sum(map(len, data.values()))} gestes")
 
 if args.eval:
@@ -29,9 +36,10 @@ if args.eval:
     for s, seqs in data.items():
         idx = rng.permutation(len(seqs)); nt = max(3, len(seqs) // 5)
         test[s] = [seqs[i] for i in idx[:nt]]; train[s] = [seqs[i] for i in idx[nt:]]
-    unknown = list(rng.choice(signs, args.inconnus, replace=False))
+    syn = set(SYNONYMS) | set(SYNONYMS.values())
+    unknown = list(rng.choice([s for s in signs if s not in syn], args.inconnus, replace=False))
     t = time.time()
-    rec = Recognizer.train({s: v for s, v in train.items() if s not in unknown}, epochs=args.epochs, log=None)
+    rec = Recognizer.train({s: v for s, v in train.items() if s not in unknown}, epochs=args.epochs, width=args.largeur, log=None)
     print(f"entraine en {time.time() - t:.0f} s (sans {', '.join(unknown)})")
     known = [s for s in signs if s not in unknown]
 
@@ -42,8 +50,9 @@ if args.eval:
                 if len(g) < 6:
                     continue
                 pred, _ = rec.predict(make(g))
-                n += 1; top1 += pred[0][0] == s; top3 += s in [p for p, _ in pred]
-                conf.append(pred[0][1] if pred[0][0] == s else None)
+                s_ = SYNONYMS.get(s, s) if SYNONYMS.get(s, s) in rec.signs else s
+                n += 1; top1 += pred[0][0] == s_; top3 += s_ in [p for p, _ in pred]
+                conf.append(pred[0][1] if pred[0][0] == s_ else None)
         return 100 * top1 / n, 100 * top3 / n, n
     a1 = acc(lambda g: g)
     a2 = acc(lambda g: long_version(g, rng))
@@ -56,8 +65,8 @@ if args.eval:
         print(f"seuil {th:.1f} : signe inconnu refuse {100 * np.mean(pu < th):.0f} %, signe connu accepte {100 * np.mean(pk >= th):.0f} %")
 
 t = time.time()
-rec = Recognizer.train(data, epochs=args.epochs)
+rec = Recognizer.train(data, epochs=args.epochs, width=args.largeur)
 rec.threshold = 0.4          # mesure : 88 % des signes connus acceptes, 42 % des inconnus refuses
 out = ROOT / "models/reconnaissance.pt"; out.parent.mkdir(exist_ok=True)
 rec.save(out)
-print(f"modele entraine sur {len(signs)} signes en {time.time() - t:.0f} s -> {out}")
+print(f"modele entraine sur {len(rec.signs)} signes en {time.time() - t:.0f} s -> {out}")

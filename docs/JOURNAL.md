@@ -141,3 +141,9 @@
 - Signe inconnu refusé 42 % du temps seulement : l'interface montre donc le top 3, choisit le premier, et laisse corriger en un clic. Sous 40 % de confiance, elle demande.
 - Vidéos de Lolo : drink reconnu ; bye pris pour fireman, et le coach fireman lui-même le trouve conforme (p = 0,79) : signes trop proches pour cette vidéo. Détails : docs/RECOGNITION.md.
 
+## Reconnaissance sans aucune sélection
+- Lolo, 80 signes : 77 min d'entraînement, perte 1,48, sa vidéo drink sortie kitty 22 % / cat 21 % / drink 18 %. Lolo veut aucun choix à faire.
+- Entraînement 8 fois plus rapide (angles calculés une fois, variations faites sur les angles). Réseau 2 fois plus grand, 40 époques, 4 lectures de la vidéo, cat et kitty regroupés (même geste) : 86,4 % / 93,4 % top 3 sur 21 signes (avant 84,8 / 92,6).
+- Vérification des candidats par leurs coaches : essayée, aucun gain, écartée.
+- Interface : le signe reconnu est jugé directement ; correction repliée et facultative.
+

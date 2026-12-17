@@ -1,18 +1,24 @@
 # Reconnaissance automatique du signe
 
 Demande de Lolo : « je veux que l'agent détecte le geste intelligemment, pas de sélection ».
-On dépose une vidéo ; le coach **devine** quel signe a été fait, puis le juge avec le coach de ce signe.
+On dépose une vidéo ; le coach **reconnaît** quel signe a été fait, puis le juge **directement** avec le
+coach de ce signe. Aucune liste à choisir. Une correction reste possible, repliée et facultative.
 
 ## Comment ça marche
 1. La vidéo est lue (main + épaules), la préparation et les pauses sont retirées (comme pour le jugement).
-2. Un petit réseau de neurones (`src/recognizer.py`, `SignNet`) lit la suite des 24 caractéristiques
+2. Un réseau de neurones (`src/recognizer.py`, `SignNet`) lit la suite des 24 caractéristiques
    de la main (22 angles + emplacement du poignet par rapport aux épaules), ramenée à 32 instants.
-   Trois couches de convolutions dans le temps, puis moyenne et maximum sur le temps, puis une
-   probabilité pour chacun des 21 signes appris.
-3. Entraînement (`scripts/train_recognizer.py`, ~5 min sur CPU) avec des gestes **abîmés exprès**
+   Trois couches de convolutions dans le temps (128, 192, 256 canaux), puis moyenne et maximum sur
+   le temps, puis une probabilité par signe appris. La vidéo est lue 4 fois (entière, début ou fin
+   un peu coupés) et les probabilités sont moyennées.
+   Les signes qui se font de la même façon en ASL (`cat` et `kitty`) sont appris comme un seul signe.
+3. Entraînement (`scripts/train_recognizer.py` : ~1 min pour 21 signes, ~15-20 min pour 80 signes sur CPU) avec des gestes **abîmés exprès**
    pour ressembler à une vidéo perso : plus lent / plus rapide, répété 1 à 3 fois avec des pauses,
    caméra penchée, bruit, début et fin coupés.
-4. Si la meilleure probabilité est sous **40 %**, le coach dit qu'il n'est pas sûr et demande de choisir.
+   Les angles sont calculés une seule fois, les variations sont faites directement sur eux :
+   8 fois plus rapide qu'au début (Lolo, 80 signes : 77 min avec l'ancienne version).
+4. Si la meilleure probabilité est sous **40 %**, le coach juge quand même le signe le plus probable,
+   mais prévient que le jugement est à prendre avec prudence.
 
 Le modèle n'est **pas** dans git (dossier `models/`, comme les données) : chacun l'entraîne une fois.
 
@@ -23,25 +29,42 @@ Natifs jamais vus pendant l'entraînement (20 % de chaque signe mis de côté) :
 |---|---|---|
 | Zones normales du coach (une par signe) | 30 % | — |
 | Plus proche voisin DTW | 79 % | — |
-| **Réseau SignNet (retenu)** | **84,8 %** | **92,6 %** |
-| SignNet, natifs mis au format vidéo perso (lent, répété, pauses) | 83,5 % | — |
+| Réseau SignNet, première version | 84,8 % | 92,6 % |
+| **SignNet 2 fois plus grand, 40 époques, 4 lectures (retenu)** | **86,4 %** | **93,4 %** |
+| SignNet retenu, natifs mis au format vidéo perso (lent, répété, pauses) | 84,8 % | 93,0 % |
+| SignNet + vérification des 3 candidats par leurs coaches | 84 % (pas mieux) | — |
+
+La vérification par les coaches a été essayée car elle semblait « intelligente » : chaque coach dit
+si le geste est typique de son signe. Mesuré sur 240 gestes : elle n'améliore rien, car un coach juge
+la qualité d'un signe, pas la différence avec les autres (le coach fireman trouve le bye de Lolo
+conforme). Écartée.
 
 Signe **inconnu** (4 signes retirés de l'entraînement, présentés ensuite) :
 
 | Seuil | Signe inconnu refusé | Signe connu accepté |
 |---|---|---|
-| 0,4 (retenu) | 42 % | 88 % |
-| 0,5 | 56 % | 81 % |
+| 0,4 (retenu) | 49 % | 85 % |
+| 0,5 | 65 % | 79 % |
 
-Un signe inconnu est donc souvent pris pour un signe connu : c'est pourquoi l'interface montre
-toujours les **3 meilleurs candidats** et laisse corriger en un clic.
+Un signe inconnu est donc souvent pris pour un signe connu : l'interface affiche toujours la
+confiance et les 2 signes suivants, pour que l'on sache quand se méfier.
+
+## Avec 80 signes (machine de Lolo)
+Première version, 80 signes, 28 823 gestes : 77 min d'entraînement, perte finale 1,48 (contre 0,73
+pour 21 signes). Le réseau était trop petit pour autant de signes. La vidéo drink de Lolo est sortie
+kitty 22 %, cat 21 %, drink 18 %. kitty et cat sont le même geste en ASL, d'où leur regroupement.
+À mesurer sur la machine de Lolo avec la nouvelle version : `python scripts/train_recognizer.py --eval`.
 
 ## Sur les vidéos de Lolo
 | Vidéo | Proposé | Réalité |
 |---|---|---|
-| drink (à vide, 3e essai) | **drink 50 %**, pretend 9 %, listen 8 % | ✅ drink |
-| drink (2e essai) | nuts 18 %, drink 15 %, listen 13 % → « pas sûr » | drink, dans le top 3 |
-| bye | fireman 75 %, brown 8 %, listen 1 % | ❌ bye |
+Modèle retenu, 21 signes :
+
+| Vidéo | Proposé | Réalité |
+|---|---|---|
+| drink (à vide, 3e essai) | **drink 57 %**, listen 5 %, sleepy 4 % | ✅ drink |
+| drink (2e essai, bouteille) | nuts 18 %, sleepy 10 %, listen 10 % → « peu de confiance » | ❌ drink |
+| bye | fireman 37 %, brown 14 %, bye 13 % → « peu de confiance » | ❌ bye (3e) |
 
 Pourquoi « bye » échoue : le bye de Lolo (4 allers-retours, main ouverte près de l'épaule) ressemble
 davantage aux fireman des natifs qu'à leurs bye. Vérifié de trois façons :

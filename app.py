@@ -142,7 +142,7 @@ def read_video(up):
 # ---------------- onglet 2 : video perso ----------------
 with tab2:
     st.write("Filmez-vous en faisant **un** signe (téléphone ou webcam), **main et épaules visibles**, "
-             "bonne lumière. Déposez le fichier : le coach reconnaît le signe, puis le juge.")
+             "bonne lumière. Déposez le fichier : le coach reconnaît le signe tout seul, puis le juge.")
     up = st.file_uploader("Vidéo (mp4, mov, avi, webm) ou points déjà extraits (.parquet)",
                           type=["mp4", "mov", "avi", "webm", "mkv", "parquet"])
     if up is not None and st.button("Analyser ma vidéo", type="primary", key="b2"):
@@ -167,34 +167,33 @@ with tab2:
         st.caption(f"{info[0]} images où la main n'apparaît qu'un instant, loin du signe (préparation), "
                    f"ont été ignorées ; le signe est cherché dans les images {info[1] + 1} à {info[2] + 1}.")
 
-    # --- 1. quel signe ? ---
+    # --- 1. quel signe ? (reconnu automatiquement, aucun choix a faire) ---
     seq_full, has_loc = al.seq_from_parquet(kept, use_loc=True)
     reco = al.recognize(rec, seq_full)
-    st.subheader("1. Quel signe ?")
-    AUTRE = "Autre signe…"
+    st.subheader("1. Signe reconnu")
     if reco is None:
-        if rec is not None and not has_loc:
-            st.warning("Épaules non détectées : la reconnaissance automatique a besoin des épaules. "
-                       "Choisissez le signe.")
-        options, default = [], None
-    else:
-        options = [s for s, _ in reco["top"]]
-        names = {s: f"{s} ({100 * p:.0f} %)" for s, p in reco["top"]}
-        best, pbest = reco["top"][0]
-        if reco["sur"]:
-            st.success(f"Signe reconnu : **{best}** (confiance {100 * pbest:.0f} %). "
-                       "Si ce n'est pas le bon, choisissez-en un autre ci-dessous.")
+        if rec is None:
+            st.warning("Reconnaissance pas encore installée (voir à gauche). Choisissez le signe en attendant.")
         else:
-            st.warning(f"Signe pas reconnu avec assez de confiance (meilleur : {best}, {100 * pbest:.0f} % ; "
-                       f"il faut au moins {100 * reco['seuil']:.0f} %). Le signe n'est peut-être pas "
-                       "dans la liste apprise, ou la vidéo est atypique. Choisissez le signe que vous avez fait.")
-    if options:
-        choice = st.radio("Signe à juger", options + [AUTRE], horizontal=True,
-                          format_func=lambda s: names.get(s, s), index=0 if reco["sur"] else len(options))
+            st.warning("Épaules non détectées : la reconnaissance a besoin des épaules. Refilmez en reculant "
+                       "un peu, ou choisissez le signe en attendant.")
+        choice = st.selectbox("Signe", signs, index=signs.index("bye") if "bye" in signs else 0)
     else:
-        choice = AUTRE
-    if choice == AUTRE:
-        choice = st.selectbox("Choisir le signe", signs, index=signs.index("bye") if "bye" in signs else 0)
+        choice, pbest = reco["top"][0]
+        autres = ", ".join(f"{s} ({100 * p:.0f} %)" for s, p in reco["top"][1:])
+        if reco["sur"]:
+            st.success(f"**{choice}** (confiance {100 * pbest:.0f} %). Ensuite : {autres}.")
+        else:
+            st.warning(f"**{choice}**, mais avec peu de confiance ({100 * pbest:.0f} % ; ensuite : {autres}). "
+                       "Le signe n'est peut-être pas parmi ceux appris, ou la vidéo est atypique : "
+                       "le jugement ci-dessous est à prendre avec prudence.")
+        with st.expander("Ce n'est pas le bon signe ? (facultatif)"):
+            fix = st.selectbox("Juger plutôt comme", ["(signe reconnu)"] + signs)
+            if fix != "(signe reconnu)":
+                choice = fix
+        if choice not in signs:
+            st.error(f"Pas de données pour « {choice} » dans data/processed : impossible de le juger.")
+            st.stop()
 
     # --- 2. le jugement ---
     st.subheader(f"2. Jugement du signe « {choice} »")
