@@ -98,8 +98,19 @@ Kaggle d'origine), trois tirages des natifs mis de côté :
 | 1 | 85,0 % | 85,3 % |
 | 2 | 83,6 % | 83,6 % |
 
-Gain petit (+0,8 point en moyenne), jamais de perte : gardé. Le visage est à mesurer chez Lolo, sur 80
-signes, où les signes proches de la bouche sont nombreux (référence à battre : 78,1 %).
+Gain petit (+0,8 point en moyenne), jamais de perte : gardé.
+
+Résultat chez Lolo, 80 signes, visage + mouvement (`--eval`, 5 300 natifs jamais vus) :
+
+| | Avant (v2) | Visage + mouvement (v3) |
+|---|---|---|
+| Bon signe | 78,1 % | **83,2 %** |
+| Dans le top 3 | 91,1 % | **94,0 %** |
+| Format vidéo perso | 77,3 % | **83,8 %** |
+| Seuil 0,3 : inconnu refusé / connu accepté | 65 % / 80 % | **75 % / 83 %** |
+
++5 points, alors que le mouvement seul en apporte moins d'un : l'essentiel vient de la position par
+rapport à la bouche. Le refus des signes inconnus progresse aussi : le seuil 0,3 reste le bon.
 
 ## Sur les vidéos de Lolo
 | Vidéo | Proposé | Réalité |

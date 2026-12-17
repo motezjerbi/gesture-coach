@@ -154,4 +154,4 @@
 ## Reconnaissance : visage et mouvement
 - 80 époques chez Lolo : 77,5 % (avant 78,1 %), aucun gain ; la perte reste haute même à l'entraînement : il manque de l'information.
 - Ajouts : bouts du pouce et de l'index par rapport à la bouche (pose MediaPipe), direction et vitesse du poignet. Mouvement mesuré sur 21 signes, 3 tirages : +2,1 / +0,3 / 0 point. Visage à mesurer chez Lolo après `build_signs.py --refaire`.
-
+- Chez Lolo, 80 signes : 78,1 → 83,2 % bon signe, top 3 91,1 → 94,0 %, format vidéo perso 77,3 → 83,8 %, inconnus refusés 65 → 75 %.
