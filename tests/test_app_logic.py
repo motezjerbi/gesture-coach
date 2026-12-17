@@ -37,3 +37,18 @@ def test_trou_de_detection_au_milieu(tmp_path):
             for f in list(range(0, 20)) + list(range(60, 80)) for i in range(21)]
     pd.DataFrame(rows).to_parquet(tmp_path / "v.parquet")
     assert al.detection_gaps(tmp_path / "v.parquet") == (40, 20, 59)
+
+
+def test_main_vue_un_instant_avant_le_signe_ignoree(tmp_path):
+    import pandas as pd
+    def video(frames, name):
+        rows = [dict(frame=f, type="right_hand", landmark_index=i, x=0.5, y=0.5, z=0.0) for f in frames for i in range(21)]
+        pd.DataFrame(rows).to_parquet(tmp_path / name)
+        return tmp_path / name
+    # 9 images de preparation, trou de 33 images, puis le signe (146 images) : on garde le signe
+    kept, info = al.keep_main_segment(video(list(range(14, 23)) + list(range(56, 202)), "a.parquet"), 10)
+    assert kept is not None and info == (9, 56, 201)
+    assert set(pd.read_parquet(kept).frame) == set(range(56, 202))
+    # deux vrais morceaux de geste separes par un trou : refus
+    kept, info = al.keep_main_segment(video(list(range(0, 40)) + list(range(80, 120)), "b.parquet"), 10)
+    assert kept is None and info == (39, 40, 79)

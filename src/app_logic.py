@@ -144,6 +144,33 @@ def detection_gaps(path):
     return int(d[k] - 1), int(frames[k] + 1), int(frames[k + 1] - 1)
 
 
+def keep_main_segment(path, gap_thr, ratio=1 / 3):
+    """Decoupe les images ou la main est detectee en segments separes par des trous de plus de
+    `gap_thr` images. Le plus long est le signe. Les autres, s'ils sont courts (moins de `ratio`
+    fois le principal), sont de la preparation (main vue un instant en reglant le telephone) :
+    on les ignore. Sinon, deux vrais morceaux de geste sont separes par un trou : on ne note pas.
+    Retourne (chemin a utiliser, None) ou (None, (trou, debut, fin)) pour refuser."""
+    import pandas as pd
+    df = pd.read_parquet(path)
+    hands = df[df.type.isin(["left_hand", "right_hand"])].dropna(subset=["x"])
+    frames = np.sort(hands.frame.unique())
+    if len(frames) < 2:
+        return path, None
+    cut = np.where(np.diff(frames) - 1 > gap_thr)[0]
+    segs = np.split(frames, cut + 1)
+    main = max(range(len(segs)), key=lambda i: len(segs[i]))
+    others = [g for i, g in enumerate(segs) if i != main]
+    if not others:
+        return path, None
+    if any(len(g) >= ratio * len(segs[main]) for g in others):
+        k = int(np.argmax(np.diff(frames)))
+        return None, (int(frames[k + 1] - frames[k] - 1), int(frames[k] + 1), int(frames[k + 1] - 1))
+    a, b = int(segs[main][0]), int(segs[main][-1])
+    out = pathlib.Path(str(path)).with_name(pathlib.Path(str(path)).stem + "_signe.parquet")
+    df[(df.frame >= a) & (df.frame <= b)].to_parquet(out)
+    return out, (sum(len(g) for g in others), a, b)
+
+
 def judged_part(coach, seq):
     """La partie de la sequence que le coach a reellement jugee (pauses retirees)."""
     a, b = coach.scorer.window(seq)

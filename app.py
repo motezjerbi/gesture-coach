@@ -124,16 +124,20 @@ with tab2:
                 st.stop()
             path = path.with_suffix(".parquet")
             df.to_parquet(path)
-        seq, has_loc = al.seq_from_parquet(path, use_loc=pack["loc"])
-        gap, g0, g1 = al.detection_gaps(path)
-        if gap > max(10, 0.5 * pack["coach"].scorer.median_len):
+        kept, info = al.keep_main_segment(path, max(10, 0.5 * pack["coach"].scorer.median_len))
+        if kept is None:
+            gap, g0, g1 = info
             st.subheader("⚪ Le coach ne note pas")
-            st.info(f"La main n'est pas détectée pendant {gap} images au milieu de la vidéo "
+            st.info(f"La main n'est pas détectée pendant {gap} images au milieu du geste "
                     f"(images {g0 + 1} à {g1 + 1}) : une partie du geste est invisible pour le coach, "
                     "il jugerait un geste incomplet ou recollé. Causes fréquentes : un objet tenu dans la "
                     "main (les signes se font à vide), la main qui sort du cadre, la main devant le visage "
                     "ou floue. Refaites la vidéo avec la main bien visible du début à la fin.")
             st.stop()
+        if info:
+            st.caption(f"{info[0]} images où la main n'apparaît qu'un instant, loin du signe (préparation), "
+                       f"ont été ignorées ; le signe est cherché dans les images {info[1] + 1} à {info[2] + 1}.")
+        seq, has_loc = al.seq_from_parquet(kept, use_loc=pack["loc"])
         coach_pack = pack
         if pack["loc"] and not has_loc:
             st.warning("Épaules non détectées : le coach juge seulement la forme de la main.")

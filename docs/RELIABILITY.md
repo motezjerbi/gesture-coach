@@ -241,3 +241,12 @@ Vidéos de Lolo : « bye » conforme (p = 0,52) ; « drink » **incertain** (p =
 doigts trop inclinés, comme l'analyse manuelle). Contrôle : la vidéo « drink » jugée comme « bye »
 → faute probable (p = 0,01).
 Coût : construire le coach d'un signe prend ~1 min au lieu de ~30 s (calibration en plus).
+
+## Main vue un instant avant le signe (nouvelle vidéo « drink »)
+- 221 images : main vue 9 images en réglant le téléphone (images 15 à 23), trou de 33 images,
+  puis le signe (images 57 à 202). L'ancienne règle refusait de noter (« trou au milieu »).
+- **Correctif** (`keep_main_segment`) : les images détectées sont coupées en segments aux trous ;
+  le plus long est le signe ; les autres, s'ils font moins d'un tiers du signe, sont ignorés
+  (préparation). Deux vrais morceaux de geste séparés par un trou : toujours refusé.
+- Verdict : **incertain** (p = 0,18). Passage le moins réussi : index et majeur trop écartés
+  (6,6), main tenue immobile à la bouche ~2 s.
