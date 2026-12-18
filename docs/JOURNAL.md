@@ -166,3 +166,7 @@
 - Adaptation : copie du modèle, apprentissage lent sur vidéos perso + natifs rejoués. Mesure : natifs 82,4 → 82,0 % ; bye de Lolo appris sur une moitié, testé sur l'autre : 7e → 2e. Plusieurs vidéos par signe nécessaires.
 - Correctif : une vidéo enregistrée sous un signe puis sous un autre était gardée deux fois (Lolo : drink + look). Chaque vidéo a maintenant une empreinte unique ; la réenregistrer remplace l'étiquette (bouton « Corriger »).
 
+## Vraies vidéos webcam (ASL Citizen)
+- Lolo ne veut pas se filmer sans cesse. Choix : ASL Citizen (webcam, 52 signeurs, consentement, licence recherche non commerciale) plutôt que WLASL (liens YouTube souvent morts) ou des vidéos générées par IA (doigts faux).
+- scripts/asl_citizen.py : extraction de nos signes directement dans le zip (reprise possible), mesure sur les signeurs test ; train_recognizer.py --citizen.
+

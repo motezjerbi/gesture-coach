@@ -44,6 +44,7 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - src/recognizer.py + scripts/train_recognizer.py : reconnaissance automatique du signe (réseau SignNet)
 - scripts/adapt_recognizer.py : adapte la reconnaissance à vos vidéos confirmées (data/perso)
 - scripts/diagnose_recognition.py : pourquoi une vidéo est mal reconnue
+- scripts/asl_citizen.py : vraies vidéos webcam (ASL Citizen) pour mesurer et entraîner la reconnaissance
 - tests/ : tests automatiques (`python -m pytest -q`)
 
 ## Vers un modèle robuste

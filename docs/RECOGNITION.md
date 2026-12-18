@@ -165,6 +165,21 @@ passer en tête : il faut plusieurs vidéos par signe (3 à 5, filmées à des m
 
 ![Aider le coach à vous reconnaître](img/interface_perso.png)
 
+## Vraies vidéos webcam : ASL Citizen (en cours)
+Pour ne pas dépendre des vidéos de Lolo : ASL Citizen (Microsoft, 2024), environ 83 000 vidéos webcam
+de 52 signeurs sourds ou expérimentés, filmées avec leur accord, gestes complets (main qui monte et
+redescend), découpées par signeur en train / val / test.
+Licence Microsoft Research : recherche non commerciale, pas de redistribution : vidéos et points
+restent sur le PC (`data/asl_citizen/`, hors git). Zip de 42,8 Go, téléchargé par l'utilisateur.
+
+`scripts/asl_citizen.py` :
+- `--inspecter` : découpages et signes en commun avec `data/processed` ;
+- `--extraire` : lit seulement les vidéos de nos signes, directement dans le zip, et garde les points
+  (main, épaules, bouche) ; reprise automatique après une coupure ;
+- `--mesurer` : précision sur les signeurs « test », jamais vus.
+Puis `train_recognizer.py --citizen` ajoute les signeurs « train » et « val » à l'entraînement.
+Pas de vidéos générées par IA : les mains et les doigts y sont encore mal dessinés.
+
 ## Sur les vidéos de Lolo
 | Vidéo | Proposé | Réalité |
 |---|---|---|

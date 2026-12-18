@@ -22,6 +22,7 @@ ap.add_argument("--largeur", type=float, default=2.0, help="taille du reseau (1 
 ap.add_argument("--max-par-signe", type=int, default=None,
                 help="garder au plus N gestes par signe (entrainement plus court sur beaucoup de signes)")
 ap.add_argument("--sans-mouvement", action="store_true", help="sans direction / vitesse du poignet (comparaison)")
+ap.add_argument("--citizen", action="store_true", help="ajoute les videos ASL Citizen extraites (signeurs train et val)")
 ap.add_argument("--inconnus", type=int, default=4, help="signes retires pour tester le refus d'un signe inconnu")
 args = ap.parse_args()
 
@@ -32,6 +33,19 @@ data = {s: list((load_sign_for_recognition(s) if face else load_sign(s)).values(
 if not face:
     print(f"ATTENTION : pas de position par rapport au visage ({len(no_face)} signes sans fichier _face.npz).\n"
           "  Pour l'ajouter, relancez d'abord scripts/build_signs.py (voir docs/RECOGNITION.md).")
+if args.citizen:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from asl_citizen import load as load_citizen
+    extra = {}
+    for sp in ("train", "val"):
+        for k, v in load_citizen(sp).items():
+            extra.setdefault(k, []).extend(v)
+    if not face:
+        sys.exit("--citizen demande les fichiers *_face.npz (build_signs.py --refaire)")
+    for k, v in extra.items():
+        if k in data:
+            data[k] += [x[:, :24] for x in v]
+    print(f"+ {sum(map(len, extra.values()))} videos ASL Citizen (signeurs train/val)")
 if args.max_par_signe:
     pick = np.random.default_rng(0)
     data = {s: [v[i] for i in sorted(pick.permutation(len(v))[:args.max_par_signe])] for s, v in data.items()}
