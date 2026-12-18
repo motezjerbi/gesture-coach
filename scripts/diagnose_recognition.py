@@ -21,6 +21,8 @@ from src.recognizer import trim
 ap = argparse.ArgumentParser()
 ap.add_argument("video")
 ap.add_argument("--signe", required=True, help="le signe que vous avez vraiment fait")
+ap.add_argument("--reference", default="kaggle", choices=["kaggle", "citizen"],
+                help="a qui comparer : clips Kaggle ou videos webcam ASL Citizen (data/asl_citizen)")
 args = ap.parse_args()
 
 path = pathlib.Path(args.video).expanduser()
@@ -45,7 +47,15 @@ def show(title, s):
     print(f"{title:38s} " + ", ".join(f"{k} {100 * p:.0f} %" for k, p in top[:3])
           + (f"   | {args.signe} : rang {rank}, {100 * dict(top)[args.signe]:.0f} %" if rank else ""))
 
-natives = [v for v in al.load_sign_for_recognition(args.signe).values() if len(v) >= 8]
+if args.reference == "citizen":
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from asl_citizen import load as load_citizen
+    natives = [v for v in load_citizen().get(args.signe, []) if len(v) >= 8]
+    if not natives:
+        sys.exit(f"pas de video ASL Citizen pour {args.signe}")
+    print(f"reference : {len(natives)} videos webcam ASL Citizen")
+else:
+    natives = [v for v in al.load_sign_for_recognition(args.signe).values() if len(v) >= 8]
 natives = [v[:, :rec.n_points] for v in natives]
 # natif typique : celui dont les caracteristiques moyennes sont les plus proches de la mediane
 F = np.array([hand_features(trim(v)).mean(0) for v in natives])
