@@ -164,4 +164,5 @@
 ## Apprendre à partir des vidéos de l'utilisateur
 - Interface : confirmer le signe et garder la vidéo (points seulement, data/perso) ; bouton « Adapter la reconnaissance à mes vidéos » (scripts/adapt_recognizer.py).
 - Adaptation : copie du modèle, apprentissage lent sur vidéos perso + natifs rejoués. Mesure : natifs 82,4 → 82,0 % ; bye de Lolo appris sur une moitié, testé sur l'autre : 7e → 2e. Plusieurs vidéos par signe nécessaires.
+- Correctif : une vidéo enregistrée sous un signe puis sous un autre était gardée deux fois (Lolo : drink + look). Chaque vidéo a maintenant une empreinte unique ; la réenregistrer remplace l'étiquette (bouton « Corriger »).
 

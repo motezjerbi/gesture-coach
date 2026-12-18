@@ -66,5 +66,10 @@ def test_adaptation_aux_videos_perso(tmp_path):
     al.save_perso("ouvert", data["ouvert"][0], root=tmp_path)
     got = al.list_perso(root=tmp_path)
     assert list(got) == ["ouvert"] and np.allclose(got["ouvert"][0], data["ouvert"][0])
+    al.save_perso("index_plie", data["ouvert"][0], root=tmp_path)     # correction d'etiquette
+    assert list(al.list_perso(root=tmp_path)) == ["index_plie"]
+    assert al.perso_label(data["ouvert"][0], root=tmp_path) == "index_plie"
+    al.save_perso("index_plie", data["ouvert"][0], root=tmp_path)     # pas de doublon
+    assert len(al.list_perso(root=tmp_path)["index_plie"]) == 1
     r2.save(tmp_path / "p.pt")
     assert Recognizer.load(tmp_path / "p.pt").n_perso == 2

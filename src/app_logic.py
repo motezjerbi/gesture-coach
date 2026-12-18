@@ -308,12 +308,32 @@ def recognize(rec, seq, top=3):
     return dict(top=[(s, float(p)) for s, p in best], sur=bool(sure), seuil=float(rec.threshold))
 
 
+def video_id(seq):
+    """Identifiant d'une video (empreinte de ses points) : la meme video garde le meme nom."""
+    import hashlib
+    return hashlib.sha1(np.ascontiguousarray(seq, np.float32).tobytes()).hexdigest()[:12]
+
+
+def perso_label(seq, root=None):
+    """Signe sous lequel cette video est deja enregistree, ou None."""
+    root = pathlib.Path(root or PERSO_DIR)
+    hits = list(root.glob(f"*/{video_id(seq)}.npy")) if root.exists() else []
+    return hits[0].parent.name if hits else None
+
+
 def save_perso(sign, seq, root=None):
-    """Garde une video confirmee (sequence de reconnaissance, 24 points) dans data/perso/<signe>/."""
-    import time
-    d = pathlib.Path(root or PERSO_DIR) / sign
+    """Garde une video confirmee (sequence de reconnaissance, 24 points) dans
+    data/perso/<signe>/<empreinte>.npy. Une meme video n'est gardee qu'une fois : l'enregistrer
+    sous un autre signe REMPLACE l'ancienne etiquette (correction d'une erreur)."""
+    root = pathlib.Path(root or PERSO_DIR)
+    vid = video_id(seq)
+    for old in root.glob(f"*/{vid}.npy") if root.exists() else []:
+        old.unlink()
+        if not any(old.parent.iterdir()):
+            old.parent.rmdir()
+    d = root / sign
     d.mkdir(parents=True, exist_ok=True)
-    f = d / f"{time.strftime('%Y%m%d-%H%M%S')}.npy"
+    f = d / f"{vid}.npy"
     np.save(f, np.asarray(seq, np.float32))
     return f
 

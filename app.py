@@ -224,10 +224,10 @@ with tab2:
         c1, c2 = st.columns([2, 1])
         good = c1.selectbox("Le signe que j'ai vraiment fait", signs,
                             index=signs.index(choice) if choice in signs else 0, key="perso_sign")
-        key = ("saved", up.file_id, good)
-        if st.session_state.get(key):
-            c2.success("Enregistrée ✓")
-        elif c2.button("Enregistrer cette vidéo", key="perso_save"):
-            al.save_perso(good, seq_full)
-            st.session_state[key] = True
+        saved = al.perso_label(seq_full)
+        if saved == good:
+            c2.success(f"Enregistrée comme « {good} » ✓")
+        elif c2.button("Enregistrer cette vidéo" if saved is None else f"Corriger : « {saved} » → « {good} »",
+                       key="perso_save"):
+            al.save_perso(good, seq_full)          # une seule etiquette par video
             st.rerun()
