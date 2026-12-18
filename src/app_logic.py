@@ -343,8 +343,16 @@ def list_perso(root=None):
     root = pathlib.Path(root or PERSO_DIR)
     if not root.exists():
         return {}
-    out = {d.name: [np.load(f) for f in sorted(d.glob("*.npy"))] for d in sorted(root.iterdir()) if d.is_dir()}
-    return {k: v for k, v in out.items() if v}
+    out, seen = {}, set()
+    for d in sorted(root.iterdir()):
+        if not d.is_dir():
+            continue
+        for f in sorted(d.glob("*.npy")):
+            a = np.load(f)
+            vid = video_id(a)                    # meme video enregistree deux fois : comptee une fois
+            if vid not in seen:
+                seen.add(vid); out.setdefault(d.name, []).append(a)
+    return out
 
 
 def adapt_recognizer(per_sign=40, epochs=10, log=print):

@@ -71,5 +71,7 @@ def test_adaptation_aux_videos_perso(tmp_path):
     assert al.perso_label(data["ouvert"][0], root=tmp_path) == "index_plie"
     al.save_perso("index_plie", data["ouvert"][0], root=tmp_path)     # pas de doublon
     assert len(al.list_perso(root=tmp_path)["index_plie"]) == 1
+    np.save(tmp_path / "index_plie" / "20261218-090000.npy", data["ouvert"][0])   # ancien nom
+    assert len(al.list_perso(root=tmp_path)["index_plie"]) == 1
     r2.save(tmp_path / "p.pt")
     assert Recognizer.load(tmp_path / "p.pt").n_perso == 2
