@@ -53,6 +53,26 @@ def trim(seq, min_len=6):
     return seq[a:b]
 
 
+def _from_rest(f, rng, n_loc):
+    """Video perso : la main monte depuis le repos (plus bas) avant le signe et/ou y redescend
+    apres, ce que les clips des natifs ne montrent presque pas. On ajoute ces trajets : la main
+    garde sa forme, tous les emplacements verticaux (poignet / epaules, pouce et index / bouche)
+    descendent d'autant (la bouche et les epaules ne bougent pas)."""
+    n = len(f)
+    ys = list(range(f.shape[1] - n_loc + 1, f.shape[1], 2))
+    parts = []
+    for end, keep in ((f[0], rng.random() < 0.7), (f[-1], rng.random() < 0.7)):
+        if not keep:
+            parts.append(None); continue
+        k = max(3, int(rng.uniform(0.3, 1.0) * n))
+        rest = end.copy(); rest[ys] += rng.uniform(0.6, 1.5)
+        w = np.linspace(0, 1, k)[:, None]
+        parts.append(rest * (1 - w) + end * w)
+    a, b = parts
+    out = [x for x in (a, f, None if b is None else b[::-1]) if x is not None]
+    return np.concatenate(out).astype(f.dtype)
+
+
 def _augment(f, rng, n_loc):
     """Augmentations appliquees directement aux caracteristiques (angles + emplacement), deja
     calculees une fois pour toutes : bien plus rapide que de refaire les angles a chaque epoque.
@@ -68,6 +88,8 @@ def _augment(f, rng, n_loc):
     else:
         f = dg._resample(f, len(f) / float(rng.uniform(0.7, 1.4)))
     f = f.copy()
+    if n_loc and rng.random() < 0.4:
+        f = _from_rest(f, rng, n_loc)
     if n_loc and rng.random() < 0.5:
         t = np.radians(rng.uniform(-15, 15)); c, s_ = np.cos(t), np.sin(t)
         for j in range(f.shape[1] - n_loc, f.shape[1], 2):
@@ -119,7 +141,19 @@ class Recognizer:
         X = [self._x(f[int(a * n):max(int(b * n), int(a * n) + 6)]) for a, b in views]
         with torch.no_grad():
             p = torch.softmax(self.net(torch.tensor(np.stack(X))), 1).mean(0).numpy()
+        L = int(getattr(self, "typical_len", 20))
+        if self.search and n > 2.5 * L:
+            # video longue (montee de la main, signe, descente, pauses...) : on cherche aussi le
+            # passage qui ressemble le plus a un signe, fenetres de 1 a 2 gestes types
+            W = [(a, a + w) for w in (L, int(1.5 * L), 2 * L) for a in range(0, n - w + 1, max(2, L // 4))]
+            with torch.no_grad():
+                P = torch.softmax(self.net(torch.tensor(np.stack([self._x(f[a:b]) for a, b in W]))), 1).numpy()
+            best = P[int(P.max(1).argmax())]
+            if best.max() > p.max():
+                p = best
         return dict(zip(self.signs, p.astype(float)))
+
+    search = False          # fenetres : mesure neutre (+1,7 avec trajets de repos, -1,7 format perso), off
 
     def predict(self, seq, top=3):
         """-> liste [(signe, proba)] des `top` signes les plus probables, et reconnu (bool) :
@@ -142,9 +176,10 @@ class Recognizer:
         n_loc = 2 * (items[0][0].shape[1] - 21)
         motion = motion and n_loc > 0
         allf = np.concatenate([_finish(f, motion) for f in feats])
-        mu, sd = allf.mean(0), allf.std(0) + 1e-6
+        mu, sd = allf.mean(0), np.maximum(allf.std(0), 0.05)   # plancher : une colonne constante ne doit pas exploser
         rec = cls(signs, mu, sd, SignNet(allf.shape[1], len(signs), width))
         rec.motion = motion
+        rec.typical_len = int(np.median([len(f) for f in feats]))
         norm = rec._x
         rec.width = width
         opt = torch.optim.AdamW(rec.net.parameters(), 2e-3, weight_decay=1e-3)
@@ -167,7 +202,7 @@ class Recognizer:
 
     def save(self, path):
         torch.save({"signs": self.signs, "mu": torch.tensor(self.mu), "sd": torch.tensor(self.sd),
-                    "n_in": int(len(self.mu)), "width": float(getattr(self, "width", 1.0)), "motion": bool(self.motion), "threshold": float(self.threshold),
+                    "n_in": int(len(self.mu)), "width": float(getattr(self, "width", 1.0)), "motion": bool(self.motion), "typical_len": int(getattr(self, "typical_len", 20)), "threshold": float(self.threshold),
                     "state": self.net.state_dict()}, path)
 
     @classmethod
@@ -179,4 +214,5 @@ class Recognizer:
         rec.threshold = d["threshold"]
         rec.width = float(d.get("width", 1.0))
         rec.motion = bool(d.get("motion", False))
+        rec.typical_len = int(d.get("typical_len", 20))
         return rec

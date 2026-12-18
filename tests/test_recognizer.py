@@ -21,7 +21,7 @@ def _two_signs(n, rng):
 
 def test_reconnait_et_sauve(tmp_path):
     train = _two_signs(24, 0)
-    rec = Recognizer.train(train, epochs=8, log=None)
+    rec = Recognizer.train(train, epochs=15, log=None)
     test = _two_signs(6, 1)
     good = sum(rec.predict(s)[0][0][0] == k for k, v in test.items() for s in v)
     assert good >= 10                                   # 12 gestes, 2 signes

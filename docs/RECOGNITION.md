@@ -112,6 +112,30 @@ Résultat chez Lolo, 80 signes, visage + mouvement (`--eval`, 5 300 natifs jamai
 +5 points, alors que le mouvement seul en apporte moins d'un : l'essentiel vient de la position par
 rapport à la bouche. Le refus des signes inconnus progresse aussi : le seuil 0,3 reste le bon.
 
+## Montée et descente de la main (version 4)
+Après le visage, la vidéo drink de Lolo est tombée de drink 53 % à « food » 10 % (drink 19e).
+`scripts/diagnose_recognition.py` (chez Lolo) : en moyenne sur sa vidéo, le pouce est 0,59 largeur
+d'épaules sous la bouche, contre 0,08 chez les natifs. Sa vidéo montre la main qui monte du repos,
+boit, puis redescend ; les clips des natifs commencent main déjà levée. Avec la position par rapport
+à la bouche, ces trajets comptent beaucoup.
+
+Deux correctifs mesurés (21 signes, natifs jamais vus, trois formats ; « repos » = format vidéo perso
++ montée depuis le repos et descente, simulées) :
+
+| | natif | vidéo perso | repos |
+|---|---|---|---|
+| Avant | 81,3 % | 81,0 % | 73,6 % |
+| Recherche du meilleur passage dans la vidéo | 81,7 % | 79,9 % | 78,2 % |
+| **Apprendre aussi des gestes avec montée et descente (retenu)** | **82,4 %** | **81,3 %** | **77,5 %** |
+| Les deux | 83,8 % | 79,6 % | 78,5 % |
+
+La recherche du meilleur passage aide sur « repos » mais fait perdre en « vidéo perso » et rend le
+modèle trop sûr de lui quand il se trompe (bye de Lolo : brown 75 %) : désactivée. Le nouvel
+apprentissage ne fait rien perdre : retenu. Le gain doit être plus fort à 80 signes avec le visage.
+
+Au passage : écart type plancher (0,05) dans la normalisation, pour qu'une caractéristique presque
+constante ne prenne pas des valeurs énormes une fois la main déplacée.
+
 ## Sur les vidéos de Lolo
 | Vidéo | Proposé | Réalité |
 |---|---|---|
