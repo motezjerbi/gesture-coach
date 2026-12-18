@@ -55,3 +55,16 @@ def test_mouvement_et_points_du_visage(tmp_path):
     s = data["ouvert"][0]
     assert al.recognize(rec2, s[:, :22]) is None          # il manque les points du visage
     assert len(al.recognize(rec2, s)["top"]) == 2
+
+
+def test_adaptation_aux_videos_perso(tmp_path):
+    data = _two_signs(12, 4)
+    rec = Recognizer.train(data, epochs=10, log=None)
+    perso = {"ouvert": data["ouvert"][:2]}
+    r2 = rec.adapt(perso, data, epochs=2, log=None)
+    assert r2.n_perso == 2 and r2 is not rec and r2.signs == rec.signs
+    al.save_perso("ouvert", data["ouvert"][0], root=tmp_path)
+    got = al.list_perso(root=tmp_path)
+    assert list(got) == ["ouvert"] and np.allclose(got["ouvert"][0], data["ouvert"][0])
+    r2.save(tmp_path / "p.pt")
+    assert Recognizer.load(tmp_path / "p.pt").n_perso == 2

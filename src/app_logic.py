@@ -276,11 +276,18 @@ def split_tips(tips):
 
 # ---------------- reconnaissance automatique du signe ----------------
 RECOGNIZER_FILE = ROOT / "models/reconnaissance.pt"
+PERSO_MODEL = ROOT / "models/reconnaissance_perso.pt"
+PERSO_DIR = ROOT / "data/perso"          # videos confirmees par l'utilisateur (data/ : jamais sur git)
 
 
-def load_recognizer(path=RECOGNIZER_FILE):
-    """Le reconnaisseur entraine par scripts/train_recognizer.py, ou None s'il n'existe pas
-    encore (ou si torch n'est pas installe) : l'interface demande alors de choisir le signe."""
+def load_recognizer(path=None):
+    """Le reconnaisseur : le modele adapte a l'utilisateur (scripts/adapt_recognizer.py) s'il
+    existe et est plus recent que le modele de base, sinon le modele de base
+    (scripts/train_recognizer.py). None s'il n'existe pas encore ou si torch manque."""
+    if path is None:
+        path = RECOGNIZER_FILE
+        if PERSO_MODEL.exists() and (not path.exists() or PERSO_MODEL.stat().st_mtime > path.stat().st_mtime):
+            path = PERSO_MODEL
     path = pathlib.Path(path)
     if not path.exists():
         return None
@@ -299,3 +306,39 @@ def recognize(rec, seq, top=3):
         return None
     best, sure = rec.predict(seq, top=top)
     return dict(top=[(s, float(p)) for s, p in best], sur=bool(sure), seuil=float(rec.threshold))
+
+
+def save_perso(sign, seq, root=None):
+    """Garde une video confirmee (sequence de reconnaissance, 24 points) dans data/perso/<signe>/."""
+    import time
+    d = pathlib.Path(root or PERSO_DIR) / sign
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / f"{time.strftime('%Y%m%d-%H%M%S')}.npy"
+    np.save(f, np.asarray(seq, np.float32))
+    return f
+
+
+def list_perso(root=None):
+    """{signe: [sequences]} des videos confirmees."""
+    root = pathlib.Path(root or PERSO_DIR)
+    if not root.exists():
+        return {}
+    out = {d.name: [np.load(f) for f in sorted(d.glob("*.npy"))] for d in sorted(root.iterdir()) if d.is_dir()}
+    return {k: v for k, v in out.items() if v}
+
+
+def adapt_recognizer(per_sign=40, epochs=10, log=print):
+    """Adapte le modele de base aux videos confirmees, en rejouant `per_sign` natifs par signe.
+    Sauve models/reconnaissance_perso.pt. Retourne le nombre de videos perso utilisees."""
+    from src.recognizer import Recognizer
+    base = Recognizer.load(RECOGNIZER_FILE)
+    perso = list_perso()
+    rng = np.random.default_rng(0)
+    natives = {}
+    for s in base.signs:
+        if (DATA / f"{s}.npz").exists():
+            v = list(load_sign_for_recognition(s).values())
+            natives[s] = [v[i] for i in rng.permutation(len(v))[:per_sign]]
+    rec = base.adapt(perso, natives, epochs=epochs, log=log)
+    rec.save(PERSO_MODEL)
+    return rec.n_perso

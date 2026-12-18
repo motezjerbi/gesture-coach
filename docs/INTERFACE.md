@@ -51,6 +51,10 @@ dans « Ce n'est pas le bon signe ? (facultatif) », repliée par défaut. Fiabi
 
 ![Reconnaissance automatique](img/interface_reconnaissance.png)
 
+**Apprendre votre style** : en bas du résultat, « 3. Aider le coach à vous reconnaître » garde la
+vidéo avec le bon signe (seulement les points, sur votre PC). Après quelques vidéos, cliquez à gauche
+sur « Adapter la reconnaissance à mes vidéos ». Détails : [RECOGNITION.md](RECOGNITION.md).
+
 ![Onglet vidéo](img/interface_video.png)
 
 ## Bien filmer

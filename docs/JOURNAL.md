@@ -159,4 +159,9 @@
 ## Reconnaissance : montée et descente de la main
 - Recul chez Lolo après le visage : sa vidéo drink sortie « food » 10 %. Diagnostic (nouvel outil scripts/diagnose_recognition.py) : la vidéo contient la montée et la descente de la main, absentes des clips de natifs ; le pouce est en moyenne loin sous la bouche.
 - Correctif : le modèle apprend aussi des gestes avec trajets depuis et vers le repos (21 signes : 73,6 → 77,5 % sur ce format, rien perdu ailleurs). Recherche du meilleur passage : essayée, neutre, désactivée.
+- Après réentraînement chez Lolo : drink revenu 1er (20 %, avant 19e).
+
+## Apprendre à partir des vidéos de l'utilisateur
+- Interface : confirmer le signe et garder la vidéo (points seulement, data/perso) ; bouton « Adapter la reconnaissance à mes vidéos » (scripts/adapt_recognizer.py).
+- Adaptation : copie du modèle, apprentissage lent sur vidéos perso + natifs rejoués. Mesure : natifs 82,4 → 82,0 % ; bye de Lolo appris sur une moitié, testé sur l'autre : 7e → 2e. Plusieurs vidéos par signe nécessaires.
 

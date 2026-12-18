@@ -136,6 +136,35 @@ apprentissage ne fait rien perdre : retenu. Le gain doit être plus fort à 80 s
 Au passage : écart type plancher (0,05) dans la normalisation, pour qu'une caractéristique presque
 constante ne prenne pas des valeurs énormes une fois la main déplacée.
 
+## Apprendre à partir de vos vidéos (version 5)
+Les natifs de Kaggle ne signent pas tous comme Lolo (bye : grand balancement du bras, doigts tendus ;
+drink : main à la bouche un instant seulement). Le modèle peut maintenant s'adapter à l'utilisateur :
+
+1. Dans l'interface, après le jugement, « 3. Aider le coach à vous reconnaître » : choisir le signe
+   vraiment fait, puis « Enregistrer cette vidéo ». Seuls les points (main, épaules, bouche) sont
+   gardés, dans `data/perso/<signe>/` sur le PC (jamais sur git).
+2. Bouton « Adapter la reconnaissance à mes vidéos » (barre de gauche), ou
+   `python scripts/adapt_recognizer.py` : quelques minutes sur CPU.
+
+Comment : une copie du modèle continue son apprentissage à faible vitesse, sur les vidéos perso
+(25 % des exemples vus, avec les mêmes variations : vitesse, montée depuis le repos...) mélangées à
+40 natifs par signe rejoués, pour ne pas les oublier. Le modèle de base n'est pas touché ; le modèle
+adapté (`models/reconnaissance_perso.pt`) est utilisé tant qu'il est plus récent que le modèle de base.
+Pour revenir en arrière : supprimer ce fichier.
+
+Mesure (21 signes, natifs mis de côté ; vidéos de Lolo coupées en deux, apprentissage sur la 1re
+moitié, test sur la 2e) :
+
+| | Natifs jamais vus | bye de Lolo, 2e moitié | drink de Lolo, 2e moitié |
+|---|---|---|---|
+| Modèle de base | 82,4 % | 7e (brown en tête) | 1er, 44 % |
+| Adapté à 1 demi-vidéo par signe | 82,0 % | **2e**, 11 % | 1er, 44 % |
+
+Les natifs ne sont pas oubliés. Avec une seule demi-vidéo, bye remonte du 7e au 2e rang sans encore
+passer en tête : il faut plusieurs vidéos par signe (3 à 5, filmées à des moments différents).
+
+![Aider le coach à vous reconnaître](img/interface_perso.png)
+
 ## Sur les vidéos de Lolo
 | Vidéo | Proposé | Réalité |
 |---|---|---|

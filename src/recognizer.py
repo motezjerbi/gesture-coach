@@ -180,29 +180,59 @@ class Recognizer:
         rec = cls(signs, mu, sd, SignNet(allf.shape[1], len(signs), width))
         rec.motion = motion
         rec.typical_len = int(np.median([len(f) for f in feats]))
-        norm = rec._x
         rec.width = width
-        opt = torch.optim.AdamW(rec.net.parameters(), 2e-3, weight_decay=1e-3)
-        steps = epochs * ((len(items) + 63) // 64)
-        sched = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=steps)
+        rec._fit(feats, [y for _, y in items], n_loc, epochs, 3e-3, rng, log)
+        return rec
+
+    def _fit(self, feats, labels, n_loc, epochs, lr, rng, log, weights=None):
+        """Boucle d'entrainement commune (entrainement complet et adaptation)."""
+        opt = torch.optim.AdamW(self.net.parameters(), 2e-3, weight_decay=1e-3)
+        n = len(feats)
+        steps = epochs * ((n + 63) // 64)
+        sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps)
+        prob = None if weights is None else np.asarray(weights, float) / np.sum(weights)
         for ep in range(epochs):
-            rec.net.train()
-            perm = rng.permutation(len(items))
+            self.net.train()
+            perm = rng.permutation(n) if prob is None else rng.choice(n, n, p=prob)
             tot = 0.0
             for i in range(0, len(perm), 64):
                 b = perm[i:i + 64]
-                X = torch.tensor(np.stack([norm(_augment(feats[j], rng, n_loc)) for j in b]))
-                y = torch.tensor([items[j][1] for j in b])
-                loss = nn.functional.cross_entropy(rec.net(X), y, label_smoothing=0.1)
+                X = torch.tensor(np.stack([self._x(_augment(feats[j], rng, n_loc)) for j in b]))
+                y = torch.tensor([labels[j] for j in b])
+                loss = nn.functional.cross_entropy(self.net(X), y, label_smoothing=0.1)
                 opt.zero_grad(); loss.backward(); opt.step(); sched.step()
                 tot += loss.item() * len(b)
             if log and (ep + 1) % 5 == 0:
-                log(f"epoque {ep + 1}/{epochs} : perte {tot / len(items):.3f}")
-        return rec
+                log(f"epoque {ep + 1}/{epochs} : perte {tot / n:.3f}")
+
+    def adapt(self, perso, natives, epochs=10, share=0.25, seed=0, log=print):
+        """Adapte une COPIE du modele aux videos de l'utilisateur.
+        perso : {signe: [sequences]} (videos confirmees) ; natives : {signe: [sequences]}
+        (un echantillon des natifs, rejoue pour ne pas les oublier). Les videos perso pesent
+        `share` des exemples vus (elles sont peu nombreuses), avec les memes variations
+        (vitesse, montee depuis le repos...). Taux d'apprentissage bas : on ajuste, on ne
+        reapprend pas. Les signes inconnus du modele sont ignores."""
+        import copy
+        rng = np.random.default_rng(seed); torch.manual_seed(seed)
+        new = copy.deepcopy(self)
+        lab = lambda k: SYNONYMS.get(k, k) if SYNONYMS.get(k, k) in self.signs else k
+        def items(d):
+            return [(hand_features(trim(s[:, :self.n_points])), self.signs.index(lab(k)))
+                    for k, v in d.items() if lab(k) in self.signs for s in v
+                    if len(s) >= 6 and s.shape[1] >= self.n_points]
+        P, N = items(perso), items(natives)
+        if not P:
+            raise ValueError("aucune video perso utilisable (signe inconnu du modele ?)")
+        feats = [f for f, _ in P + N]; labels = [y for _, y in P + N]
+        w = [share / len(P)] * len(P) + [(1 - share) / max(1, len(N))] * len(N)
+        n_loc = 2 * (self.n_points - 21)
+        new._fit(feats, labels, n_loc, epochs, 5e-4, rng, log, weights=w)
+        new.n_perso = len(P)
+        return new
 
     def save(self, path):
         torch.save({"signs": self.signs, "mu": torch.tensor(self.mu), "sd": torch.tensor(self.sd),
-                    "n_in": int(len(self.mu)), "width": float(getattr(self, "width", 1.0)), "motion": bool(self.motion), "typical_len": int(getattr(self, "typical_len", 20)), "threshold": float(self.threshold),
+                    "n_in": int(len(self.mu)), "width": float(getattr(self, "width", 1.0)), "motion": bool(self.motion), "typical_len": int(getattr(self, "typical_len", 20)), "n_perso": int(getattr(self, "n_perso", 0)), "threshold": float(self.threshold),
                     "state": self.net.state_dict()}, path)
 
     @classmethod
@@ -215,4 +245,5 @@ class Recognizer:
         rec.width = float(d.get("width", 1.0))
         rec.motion = bool(d.get("motion", False))
         rec.typical_len = int(d.get("typical_len", 20))
+        rec.n_perso = int(d.get("n_perso", 0))
         return rec

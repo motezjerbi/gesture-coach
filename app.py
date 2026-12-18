@@ -80,9 +80,20 @@ use_loc = st.sidebar.checkbox("Tenir compte de la position de la main par rappor
 rec = get_recognizer()
 if rec is None:
     st.sidebar.warning("Reconnaissance automatique pas encore installée : lancez une fois "
-                       "`python scripts/train_recognizer.py` (~5 min), puis rechargez la page.")
+                       "`python scripts/train_recognizer.py` (~30 min pour 80 signes), puis rechargez la page.")
 else:
-    st.sidebar.success(f"Reconnaissance automatique prête ({len(rec.signs)} signes connus).")
+    perso_txt = f", adaptée à {rec.n_perso} de vos vidéos" if getattr(rec, "n_perso", 0) else ""
+    st.sidebar.success(f"Reconnaissance automatique prête ({len(rec.signs)} signes connus{perso_txt}).")
+    perso = al.list_perso()
+    n_saved = sum(map(len, perso.values()))
+    if n_saved:
+        st.sidebar.caption(f"Vos vidéos confirmées : {n_saved} ("
+                           + ", ".join(f"{k} {len(v)}" for k, v in perso.items()) + ").")
+        if st.sidebar.button("Adapter la reconnaissance à mes vidéos"):
+            with st.spinner("Adaptation en cours (quelques minutes)…"):
+                al.adapt_recognizer(log=None)
+            get_recognizer.clear()
+            st.rerun()
 st.sidebar.caption("Verdict : ✅ conforme · 🟡 incertain · ❌ faute probable · ⚪ pas de note "
                    "(vidéo trop courte, trop longue ou trop bruitée).")
 
@@ -203,3 +214,20 @@ with tab2:
         st.warning("Épaules non détectées : le coach juge seulement la forme de la main.")
         pack = coach_for(choice, False)
     show_result(al.judge(pack["coach"], seq), seq, pack)
+
+    # --- 3. votre retour : la video confirmee sert a adapter la reconnaissance ---
+    if seq_full.shape[1] >= 24:
+        st.subheader("3. Aider le coach à vous reconnaître")
+        st.caption("Si vous confirmez le signe, la vidéo (seulement les points de la main, des épaules et "
+                   "de la bouche) est gardée sur votre PC, dans data/perso. Ensuite, le bouton « Adapter la "
+                   "reconnaissance à mes vidéos » (à gauche) apprend votre façon de signer.")
+        c1, c2 = st.columns([2, 1])
+        good = c1.selectbox("Le signe que j'ai vraiment fait", signs,
+                            index=signs.index(choice) if choice in signs else 0, key="perso_sign")
+        key = ("saved", up.file_id, good)
+        if st.session_state.get(key):
+            c2.success("Enregistrée ✓")
+        elif c2.button("Enregistrer cette vidéo", key="perso_save"):
+            al.save_perso(good, seq_full)
+            st.session_state[key] = True
+            st.rerun()
