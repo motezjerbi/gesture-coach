@@ -188,6 +188,11 @@ mom = MOTHER, look = LOOKAT, shhh = SSHH, nuts = NUT, eye = EYES), 2 692 vidéos
 **Mesure de référence (modèle entraîné sur Kaggle seulement), signeurs « test » jamais vus,
 1 035 vidéos webcam : 68,2 % bon signe, 82,3 % dans le top 3** (contre 83,2 % sur les clips Kaggle).
 Moins bien reconnus : pencil 0/11, pretend 0/11, closet 2/23, listen 1/11, cry 7/45, pen 3/12.
+
+**Après `train_recognizer.py --citizen` (mêmes 1 035 vidéos test, signeurs jamais vus) :
+83,1 % bon signe (+14,9), 93,9 % dans le top 3 (+11,6).** Le modèle reconnaît maintenant les
+vraies vidéos webcam aussi bien que les clips Kaggle. Restent difficiles : pretend 1/11, pencil 4/11,
+pen 5/12 (pen et pencil se ressemblent), listen 6/11 et hear 13/22 (tous deux à l'oreille).
 Pas de vidéos générées par IA : les mains et les doigts y sont encore mal dessinés.
 
 ## Sur les vidéos de Lolo
