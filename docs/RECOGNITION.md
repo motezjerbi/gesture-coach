@@ -177,7 +177,17 @@ restent sur le PC (`data/asl_citizen/`, hors git). Zip de 42,8 Go, téléchargé
 - `--extraire` : lit seulement les vidéos de nos signes, directement dans le zip, et garde les points
   (main, épaules, bouche) ; reprise automatique après une coupure ;
 - `--mesurer` : précision sur les signeurs « test », jamais vus.
-Puis `train_recognizer.py --citizen` ajoute les signeurs « train » et « val » à l'entraînement.
+Puis `train_recognizer.py --citizen` ajoute les signeurs « train » et « val » à l'entraînement
+(chaque vidéo comptée 3 fois, `--citizen-poids`). Ne pas combiner avec `--eval` : les copies
+fausseraient la mesure Kaggle ; la vraie mesure est `asl_citizen.py --mesurer`.
+
+Extraction chez Lolo : 72 signes trouvés (65 sous le même nom, 6 par correspondance : food = EAT,
+mom = MOTHER, look = LOOKAT, shhh = SSHH, nuts = NUT, eye = EYES), 2 692 vidéos, 2 631 exploitables
+(98 %), 80 min de calcul.
+
+**Mesure de référence (modèle entraîné sur Kaggle seulement), signeurs « test » jamais vus,
+1 035 vidéos webcam : 68,2 % bon signe, 82,3 % dans le top 3** (contre 83,2 % sur les clips Kaggle).
+Moins bien reconnus : pencil 0/11, pretend 0/11, closet 2/23, listen 1/11, cry 7/45, pen 3/12.
 Pas de vidéos générées par IA : les mains et les doigts y sont encore mal dessinés.
 
 ## Sur les vidéos de Lolo

@@ -53,7 +53,9 @@ def read_splits(z):
 
 # noms ASL Citizen (normalises) -> nos noms Kaggle, quand ils different. A completer avec --chercher.
 ALIASES = {"eyes": "eye", "lookat": "look", "mother": "mom", "sshh": "shhh",
-           "awake": "wake", "nut": "nuts", "eat": "food"}   # meme signe en ASL
+           "nut": "nuts", "eat": "food"}   # meme signe en ASL
+# (awake : signe Kaggle a part entiere, deja trouve tel quel ; une correspondance ne doit jamais
+#  detourner un nom qui existe deja chez nous)
 # volontairement absents : glass (3 variantes, laquelle = glasswindow ?), sleep (sleepy est
 # un autre signe), toothbrush (tooth est un autre signe) ; pas d'equivalent : alligator, goose,
 # nap, pajamas
@@ -62,7 +64,9 @@ ALIASES = {"eyes": "eye", "lookat": "look", "mother": "mom", "sshh": "shhh",
 def match(rows, signs):
     """Garde les lignes dont le signe (normalise) est un des notres -> ajoute 'sign'."""
     by = {norm_gloss(s): s for s in signs}
-    by.update({a: s for a, s in ALIASES.items() if s in signs})
+    for a, s in ALIASES.items():
+        if s in signs:
+            by.setdefault(a, s)
     out = []
     for r in rows:
         s = by.get(norm_gloss(r["gloss"]))
