@@ -51,9 +51,14 @@ def read_splits(z):
     return rows
 
 
+# noms ASL Citizen (normalises) -> nos noms Kaggle, quand ils different. A completer avec --chercher.
+ALIASES = {}
+
+
 def match(rows, signs):
     """Garde les lignes dont le signe (normalise) est un des notres -> ajoute 'sign'."""
     by = {norm_gloss(s): s for s in signs}
+    by.update({a: s for a, s in ALIASES.items() if s in signs})
     out = []
     for r in rows:
         s = by.get(norm_gloss(r["gloss"]))
@@ -155,6 +160,7 @@ if __name__ == "__main__":
     ap.add_argument("--zip", default="~/asl_citizen/ASL_Citizen.zip")
     ap.add_argument("--inspecter", action="store_true")
     ap.add_argument("--extraire", action="store_true")
+    ap.add_argument("--chercher", default="", help="mots separes par des virgules : glosses qui les contiennent")
     ap.add_argument("--limite", type=int, default=None, help="seulement N videos (essai)")
     ap.add_argument("--mesurer", action="store_true")
     ap.add_argument("--decoupage", default="test", help="test, val, train ou tout")
@@ -170,6 +176,12 @@ if __name__ == "__main__":
             print(f"{len(found)}/{len(signs)} de nos signes trouves, {len(m)} videos")
             print("absents :", ", ".join(s for s in signs if s not in found) or "aucun")
             print("exemple de lignes :", rows[:2])
+    if args.chercher:
+        with zipfile.ZipFile(pathlib.Path(args.zip).expanduser()) as z:
+            glosses = sorted({r["gloss"] for r in read_splits(z)})
+        for w in args.chercher.split(","):
+            hits = [g for g in glosses if w.strip().lower() in norm_gloss(g)]
+            print(f"{w.strip():12s} -> {', '.join(hits[:15]) or '(rien)'}")
     if args.extraire:
         extract(args.zip, signs, limit=args.limite)
         st = [json.loads(l)["status"] for l in (OUT / "_faits.jsonl").read_text().splitlines()]
