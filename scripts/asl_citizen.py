@@ -52,7 +52,11 @@ def read_splits(z):
 
 
 # noms ASL Citizen (normalises) -> nos noms Kaggle, quand ils different. A completer avec --chercher.
-ALIASES = {}
+ALIASES = {"eyes": "eye", "lookat": "look", "mother": "mom", "sshh": "shhh",
+           "awake": "wake", "nut": "nuts", "eat": "food"}   # meme signe en ASL
+# volontairement absents : glass (3 variantes, laquelle = glasswindow ?), sleep (sleepy est
+# un autre signe), toothbrush (tooth est un autre signe) ; pas d'equivalent : alligator, goose,
+# nap, pajamas
 
 
 def match(rows, signs):
