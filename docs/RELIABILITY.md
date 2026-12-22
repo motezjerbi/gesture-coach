@@ -287,7 +287,7 @@ L'onglet « Tester avec un geste de natif » garde le juge Kaggle (ses gestes so
 Limite : la détection reste moyenne (environ une faute de doigt sur deux à 45°, geste trop petit
 37 % contre 22 % de bons gestes déjà signalés). Le juge regarde surtout l'ensemble du geste.
 
-## Contrôle par aspect (en mesure)
+## Contrôle par aspect (mesuré, non retenu)
 Pour mieux voir une faute sur un seul doigt : 10 aspects (5 composantes du geste + 5 doigts) ont
 chacun leur seuil, calibré sur des natifs jamais vus par le juge (même validation croisée que le
 geste entier). Pour ne pas multiplier les fausses fautes en testant 10 aspects, le verdict par
@@ -298,4 +298,17 @@ Option `ReliableCoach(aspects=True)` / `build_coach(aspects=True)`, désactivée
 Essai sur données simulées (4 signes, 60 gestes de test) : fausses fautes 6,7 → 3,3 % ; index plié
 53 → 77 %, majeur 42 → 65 %, geste trop petit 24 → 36 % ; main tournée 65 → 53 %, hésitation
 100 → 93 %. À confirmer sur les 1 035 vidéos webcam (`evaluate_judge_citizen.py --versions seul,seul+aspects`).
+
+Mesure chez Lolo, 1 035 vidéos webcam de signeurs jamais vus :
+
+| Juge | Faute | Incertain | Signalés (bons gestes) | Index | Majeur | Main tournée | Hésitation | Trop petit |
+|---|---|---|---|---|---|---|---|---|
+| Webcam seul | 2,8 % | 19,4 % | 22,2 % | 50 % | 47 % | 52 % | 94 % | 37 % |
+| + aspects | 1,2 % | 23,8 % | 25,0 % | 60 % | 53 % | 42 % | 90 % | 39 % |
+
+Non retenu : plus de bons gestes signalés (22,2 → 25,0 %) pour une détection moyenne presque
+inchangée (56,0 → 56,8 %) ; les doigts gagnent, l'orientation et l'hésitation perdent. Le jeu de test
+a déjà été consulté plusieurs fois : tout nouveau réglage devra se faire sur les signeurs train/val,
+le test restant pour la confirmation finale. Gain attendu faible : une faute de 45° sur un doigt,
+répartie sur une vidéo complète, reste dans la variabilité des signeurs webcam.
 

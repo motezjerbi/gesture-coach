@@ -175,4 +175,5 @@
 ## Juge et vidéos webcam
 - 3 vidéos drink de signeurs ASL Citizen : reconnues 3/3 (89, 34, 93 %), jugées conforme / incertain / conforme. Mesure à grande échelle préparée (scripts/evaluate_judge_citizen.py) avant de changer le juge.
 - Mesure chez Lolo (1 035 vidéos) : fausses fautes 11,2 % (juge Kaggle) → 2,8 % (juge webcam), détection égale ou meilleure sauf hésitation 100 → 94 %. Juge webcam retenu pour « Ma vidéo ».
+- Contrôle par aspect mesuré sur 1 035 vidéos : fausses fautes 2,8 → 1,2 % mais bons gestes signalés 22,2 → 25,0 %, détection moyenne 56,0 → 56,8 %. Non retenu (reste une option).
 
