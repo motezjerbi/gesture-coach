@@ -164,9 +164,12 @@ class Recognizer:
     threshold = 0.4
 
     @classmethod
-    def train(cls, data, epochs=25, seed=0, log=print, width=1.0, motion=True):
+    def train(cls, data, epochs=25, seed=0, log=print, width=1.0, motion=True, balance=0.0):
         """data : {signe: [sequences (T, 22 ou 24, 3)]}. Retourne un Recognizer entraine.
-        motion : ajoute la direction et la vitesse du poignet (si l'emplacement est connu)."""
+        motion : ajoute la direction et la vitesse du poignet (si l'emplacement est connu).
+        balance : 0 = chaque geste compte pareil ; 1 = chaque SIGNE compte pareil (les signes
+        peu fournis, comme ceux venus seulement d'ASL Citizen, sont tires plus souvent) ;
+        entre les deux, poids 1 / (nombre de gestes du signe) ** balance."""
         torch.manual_seed(seed)
         rng = np.random.default_rng(seed)
         label = {k: SYNONYMS.get(k, k) if SYNONYMS.get(k, k) in data else k for k in data}
@@ -181,7 +184,12 @@ class Recognizer:
         rec.motion = motion
         rec.typical_len = int(np.median([len(f) for f in feats]))
         rec.width = width
-        rec._fit(feats, [y for _, y in items], n_loc, epochs, 3e-3, rng, log)
+        labels = [y for _, y in items]
+        w = None
+        if balance:
+            cnt = np.bincount(labels)
+            w = [1.0 / cnt[y] ** balance for y in labels]
+        rec._fit(feats, labels, n_loc, epochs, 3e-3, rng, log, weights=w)
         return rec
 
     def _fit(self, feats, labels, n_loc, epochs, lr, rng, log, weights=None):

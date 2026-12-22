@@ -75,3 +75,10 @@ def test_adaptation_aux_videos_perso(tmp_path):
     assert len(al.list_perso(root=tmp_path)["index_plie"]) == 1
     r2.save(tmp_path / "p.pt")
     assert Recognizer.load(tmp_path / "p.pt").n_perso == 2
+
+
+def test_equilibre_des_signes():
+    data = _two_signs(10, 5)
+    data["ouvert"] = data["ouvert"][:3]                  # signe peu fourni
+    rec = Recognizer.train(data, epochs=1, log=None, width=0.5, balance=1.0)
+    assert rec.signs == ["index_plie", "ouvert"]

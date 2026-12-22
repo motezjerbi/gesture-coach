@@ -22,11 +22,14 @@ FAULTS = [("flexion_index", 45), ("flexion_majeur", 45), ("rotation_main", 30),
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--max-signes", type=int, default=None)
+ap.add_argument("--nouveaux", action="store_true", help="signes presents seulement dans ASL Citizen")
 ap.add_argument("--versions", default="non,mixte,seul",
                 help="juges a comparer ; ajouter +aspects pour le controle par aspect, ex. seul,seul+aspects")
 args = ap.parse_args()
 
-signs = [s for s in al.list_signs() if (al.CITIZEN / s).exists()]
+base = al.list_signs()
+signs = ([s for s in al.list_signs(citizen=True) if s not in base] if args.nouveaux
+         else [s for s in base if (al.CITIZEN / s).exists()])
 signs = [s for s in signs if al.load_citizen(s, ("test",))][:args.max_signes]
 print(f"{len(signs)} signes avec des videos webcam de test")
 versions = args.versions.split(",")

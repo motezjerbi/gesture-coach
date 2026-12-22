@@ -168,6 +168,7 @@ def measure(rec, data, log=print):
     """Precision de la reconnaissance sur {signe: [sequences]} -> (top1, top3, n, par signe)."""
     from src.recognizer import SYNONYMS
     per, t1, t3, n = {}, 0, 0, 0
+    measure.confusions = {}
     for s, seqs in data.items():
         target = SYNONYMS.get(s, s) if SYNONYMS.get(s, s) in rec.signs else s
         if target not in rec.signs:
@@ -177,6 +178,8 @@ def measure(rec, data, log=print):
             pred, _ = rec.predict(g)
             names = [p for p, _ in pred]
             n += 1; ok += names[0] == target; t1 += names[0] == target; t3 += target in names
+            if names[0] != target:
+                measure.confusions[(s, names[0])] = measure.confusions.get((s, names[0]), 0) + 1
         per[s] = (ok, len(seqs))
     return 100 * t1 / max(n, 1), 100 * t3 / max(n, 1), n, per
 
@@ -234,4 +237,16 @@ if __name__ == "__main__":
                 ok = sum(a for a, _ in sub.values()); tot = sum(b for _, b in sub.values())
                 print(f"  {name} : {len(sub)} signes, bon signe {100 * ok / tot:.1f} % (n = {tot})")
         worst = sorted(per.items(), key=lambda kv: kv[1][0] / kv[1][1])[:10]
+        n_ref = {k: len(v) for k, v in load("train").items()}
+        for k, v in load("val").items():
+            n_ref[k] = n_ref.get(k, 0) + len(v)
+        print("  selon le nombre de videos webcam d'entrainement du signe (train + val) :")
+        for lo, hi in ((0, 15), (15, 20), (20, 30), (30, 999)):
+            sub = [per[k] for k in per if lo <= n_ref.get(k, 0) < hi]
+            if sub:
+                print(f"    {lo:>3}-{hi if hi < 999 else '+':<3} : {len(sub):3d} signes, bon signe "
+                      f"{100 * sum(a for a, _ in sub) / sum(b for _, b in sub):.1f} %")
+        conf = sorted(measure.confusions.items(), key=lambda kv: -kv[1])[:15]
+        print("confusions les plus frequentes (vrai -> propose) : "
+              + ", ".join(f"{a}->{b} {c}" for (a, b), c in conf))
         print("signes les moins bien reconnus : " + ", ".join(f"{s} {ok}/{t}" for s, (ok, t) in worst))

@@ -24,6 +24,8 @@ ap.add_argument("--max-par-signe", type=int, default=None,
 ap.add_argument("--sans-mouvement", action="store_true", help="sans direction / vitesse du poignet (comparaison)")
 ap.add_argument("--citizen", action="store_true", help="ajoute les videos ASL Citizen extraites (signeurs train et val)")
 ap.add_argument("--citizen-poids", type=int, default=3, help="chaque video ASL Citizen compte N fois (elles sont peu nombreuses mais proches des videos perso)")
+ap.add_argument("--equilibre", type=float, default=0.0,
+                help="0 = chaque geste compte pareil, 1 = chaque signe compte pareil (0.5 = entre les deux)")
 ap.add_argument("--inconnus", type=int, default=4, help="signes retires pour tester le refus d'un signe inconnu")
 args = ap.parse_args()
 
@@ -101,7 +103,8 @@ if args.eval:
         print(f"seuil {th:.1f} : signe inconnu refuse {100 * np.mean(pu < th):.0f} %, signe connu accepte {100 * np.mean(pk >= th):.0f} %")
 
 t = time.time()
-rec = Recognizer.train(data, epochs=args.epochs, width=args.largeur, motion=not args.sans_mouvement)
+rec = Recognizer.train(data, epochs=args.epochs, width=args.largeur, motion=not args.sans_mouvement,
+                       balance=args.equilibre)
 rec.threshold = args.seuil
 out = ROOT / "models/reconnaissance.pt"; out.parent.mkdir(exist_ok=True)
 rec.save(out)

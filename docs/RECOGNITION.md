@@ -195,13 +195,23 @@ vraies vidéos webcam aussi bien que les clips Kaggle. Restent difficiles : pret
 pen 5/12 (pen et pencil se ressemblent), listen 6/11 et hear 13/22 (tous deux à l'oreille).
 Pas de vidéos générées par IA : les mains et les doigts y sont encore mal dessinés.
 
-## Plus de signes : ASL Citizen seul (en cours)
+## Plus de signes : ASL Citizen seul
 L'archive Kaggle de Lolo ne contient que 80 signes. Pour aller vers ~200 signes, on ajoute les
 signes les plus fournis d'ASL Citizen qui ne sont pas déjà chez nous (`asl_citizen.py --extraire
 --ajouter 120`), en écartant les noms qui regroupent plusieurs variantes (GLASS1, GLASS2...).
 Un signe présent seulement dans ASL Citizen est reconnu et jugé s'il a au moins 15 vidéos de
 signeurs train/val ; son juge prend ces signeurs comme modèles (pas d'onglet « geste de natif »
 pour lui). `--mesurer` donne la précision séparément pour les signes Kaggle + webcam et webcam seuls.
+
+Résultat chez Lolo, 190 signes ayant des vidéos test (198 reconnus), 2 591 vidéos test :
+68,5 % bon signe, 83,1 % top 3. Signes Kaggle + webcam : 80,7 % (avant : 83,1 % avec 72 signes) ;
+signes webcam seuls (119) : 60,4 %. Ancien modèle gardé : `models/reconnaissance_79signes.pt`.
+
+Pistes pour les nouveaux signes : ils ont environ 18 vidéos d'entraînement contre plusieurs
+centaines pour les signes Kaggle ; le modèle les voit donc rarement. `train_recognizer.py
+--equilibre 0.5` tire plus souvent les gestes des signes peu fournis (poids 1 / n^0,5).
+`--mesurer` affiche maintenant les confusions les plus fréquentes et la précision selon le
+nombre de vidéos d'entraînement du signe, pour savoir si le manque d'exemples est la cause.
 
 ## Sur les vidéos de Lolo
 | Vidéo | Proposé | Réalité |
