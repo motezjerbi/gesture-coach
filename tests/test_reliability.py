@@ -47,3 +47,16 @@ def test_geste_entier_juge_par_passages():
     assert coach.judge(g)["n_passages"] == 1               # geste court : juge d'un bloc
     old = ReliableCoach(FingerManifoldScorer(), mode="meilleur").fit({k: data[k] for k in keys[3:]})
     assert old.cal_long is None and old.judge(x)["n_passages"] == 1
+
+
+def test_controle_par_aspect():
+    from src.manifold import FingerManifoldScorer
+    data = population(30, rng=1)
+    keys = list(data)
+    coach = ReliableCoach(FingerManifoldScorer(), aspects=True).fit({k: data[k] for k in keys[:24]})
+    assert set(coach.cal_aspects) >= {"court"}
+    good = data[keys[25]]
+    r = coach.judge(good)
+    assert r["statut"] in ("conforme", "incertain", "faute") and 0 < r["p"] <= 1
+    bad = dg.finger_flexion(good, 70, finger="index", sign=1)
+    assert coach.judge(bad)["p"] <= r["p"]

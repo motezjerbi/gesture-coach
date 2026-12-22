@@ -53,8 +53,9 @@ class ReliableCoach:
     pour que la garantie de fausse alarme tienne malgre les essais multiples.
     mode 'meilleur' (ancien) : seul le passage le plus ressemblant au geste type est juge."""
 
-    def __init__(self, scorer, alpha=0.10, alpha_quality=0.05, mode="entier"):
+    def __init__(self, scorer, alpha=0.10, alpha_quality=0.05, mode="entier", aspects=False):
         self.scorer, self.alpha, self.alpha_q, self.mode = scorer, alpha, alpha_quality, mode
+        self.aspects = aspects and hasattr(scorer, "finger_report")
 
     def fit(self, refs, folds=3, versions=3, seed=0):
         import copy
@@ -70,7 +71,7 @@ class ReliableCoach:
             rng = np.random.default_rng(seed)
             keys = list(refs)
             order = rng.permutation(len(keys))
-            vals = []
+            vals, asp_short, asp_long = [], [], []
             for f in range(folds):
                 held = [keys[i] for i in order[f::folds]]
                 sc = copy.deepcopy(template).fit({k: refs[k] for k in keys if k not in held})
@@ -78,10 +79,50 @@ class ReliableCoach:
                     g = canonical(refs[k])
                     if not sc.can_judge(g)[0]:
                         continue
+                    if self.aspects:
+                        asp_short.append(self._aspect_vec(sc, g))
                     for _ in range(versions):
-                        vals.append(self._whole_stat(sc, canonical(long_version(g, rng)))[0])
+                        gl = canonical(long_version(g, rng))
+                        vals.append(self._whole_stat(sc, gl)[0])
+                        if self.aspects:
+                            asp_long.append(self._aspect_vec(sc, gl))
             self.cal_long = np.asarray(vals)
+            if self.aspects:
+                self._set_aspect_cal(np.array(asp_short), np.array(asp_long))
         return self
+
+    # ---- controle par aspect : chaque doigt et chaque composante ont leur propre seuil ----
+    @staticmethod
+    def _aspect_vec(scorer, s):
+        """Ecart de chaque aspect (5 composantes + 5 doigts), moyenne sur les passages du geste."""
+        spans = scorer.passages(s) if hasattr(scorer, "passages") else [(0, len(s))]
+        rows = []
+        for a, b in spans:
+            part = s[a:b]
+            rows.append(list(scorer.components_z(part).values())
+                        + [z for z, _ in scorer.finger_report(part).values()])
+        return np.mean(rows, 0)
+
+    def _set_aspect_cal(self, short, long):
+        """Pour chaque format (court / long) : les valeurs de chaque aspect chez les natifs jamais
+        vus, et la loi du « pire aspect » (plus petite p-valeur par aspect). Le verdict par aspect
+        est calibre sur ce PIRE aspect : tester 10 aspects ne multiplie pas les fausses fautes."""
+        self.cal_aspects = {}
+        for name, A in (("court", short), ("long", long)):
+            if len(A) < 5:
+                continue
+            minp = np.array([min(conformal_p(a[k], A[:, k]) for k in range(A.shape[1])) for a in A])
+            self.cal_aspects[name] = (A, -minp)
+
+    def aspect_p(self, s, long):
+        """p-valeur du pire aspect (corrigee pour le nombre d'aspects), ou None."""
+        cal = getattr(self, "cal_aspects", {}).get("long" if long else "court")
+        if cal is None:
+            return None, None
+        A, M = cal
+        v = self._aspect_vec(self.scorer, s)
+        ps = [conformal_p(v[k], A[:, k]) for k in range(len(v))]
+        return conformal_p(-min(ps), M), int(np.argmin(ps))
 
     @staticmethod
     def _whole_stat(scorer, s):
@@ -112,6 +153,14 @@ class ReliableCoach:
             p = conformal_p(self.scorer.badness(seq), self.cal)
             note = self.scorer.score(seq)
             worst = None
+        aspect = None
+        if self.aspects:
+            from src.scorers import canonical
+            pa, k = self.aspect_p(canonical(seq), bool(spans and len(spans) > 1))
+            if pa is not None:
+                # deux tests (ensemble du geste, pire aspect) : correction de Bonferroni
+                aspect = k if pa < p else None
+                p = min(1.0, 2 * min(p, pa))
         if p <= self.alpha / 2:
             statut = "faute"
         elif p <= 2 * self.alpha:
@@ -119,4 +168,4 @@ class ReliableCoach:
         else:
             statut = "conforme"
         return {"statut": statut, "p": p, "note": note, "raisons": [],
-                "passage": worst, "n_passages": len(spans) if spans else 1}
+                "passage": worst, "n_passages": len(spans) if spans else 1, "aspect": aspect}

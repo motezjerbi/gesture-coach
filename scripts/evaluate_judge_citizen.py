@@ -22,7 +22,8 @@ FAULTS = [("flexion_index", 45), ("flexion_majeur", 45), ("rotation_main", 30),
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--max-signes", type=int, default=None)
-ap.add_argument("--versions", default="non,mixte,seul")
+ap.add_argument("--versions", default="non,mixte,seul",
+                help="juges a comparer ; ajouter +aspects pour le controle par aspect, ex. seul,seul+aspects")
 args = ap.parse_args()
 
 signs = [s for s in al.list_signs() if (al.CITIZEN / s).exists()]
@@ -35,7 +36,7 @@ t0 = time.time()
 for i, sign in enumerate(signs):
     tests = list(al.load_citizen(sign, ("test",)).values())
     for v in versions:
-        pack = al.build_coach(sign, citizen=v)
+        pack = al.build_coach(sign, citizen=v.split("+")[0], aspects=v.endswith("+aspects"))
         coach = pack["coach"]
         for k, g in enumerate(tests):
             good[v][coach.judge(g)["statut"]] += 1
@@ -52,9 +53,9 @@ for i, sign in enumerate(signs):
 print("\nBONS GESTES (signeurs webcam jamais vus)")
 for v in versions:
     n = sum(good[v].values()) or 1
-    print(f"  {v:6s} : faute {100 * good[v]['faute'] / n:4.1f} %, incertain {100 * good[v]['incertain'] / n:4.1f} %, "
+    print(f"  {v:13s} : faute {100 * good[v]['faute'] / n:4.1f} %, incertain {100 * good[v]['incertain'] / n:4.1f} %, "
           f"conforme {100 * good[v]['conforme'] / n:4.1f} %, pas de note {100 * good[v]['abstention'] / n:4.1f} %  (n = {n})")
 print("\nVRAIES FAUTES AJOUTEES : part signalee (faute ou incertain)")
-print("  " + " " * 8 + "".join(f"{f:>18s}" for f, _ in FAULTS))
+print("  " + " " * 15 + "".join(f"{f:>18s}" for f, _ in FAULTS))
 for v in versions:
-    print(f"  {v:6s}  " + "".join(f"{100 * a / max(b, 1):17.0f}%" for a, b in found[v].values()))
+    print(f"  {v:13s}  " + "".join(f"{100 * a / max(b, 1):17.0f}%" for a, b in found[v].values()))

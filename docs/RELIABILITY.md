@@ -287,3 +287,15 @@ L'onglet « Tester avec un geste de natif » garde le juge Kaggle (ses gestes so
 Limite : la détection reste moyenne (environ une faute de doigt sur deux à 45°, geste trop petit
 37 % contre 22 % de bons gestes déjà signalés). Le juge regarde surtout l'ensemble du geste.
 
+## Contrôle par aspect (en mesure)
+Pour mieux voir une faute sur un seul doigt : 10 aspects (5 composantes du geste + 5 doigts) ont
+chacun leur seuil, calibré sur des natifs jamais vus par le juge (même validation croisée que le
+geste entier). Pour ne pas multiplier les fausses fautes en testant 10 aspects, le verdict par
+aspect est calibré sur le **pire** aspect (loi du minimum des p-valeurs chez les natifs), puis
+combiné au verdict d'ensemble avec une correction de Bonferroni (p = 2 × la plus petite des deux).
+Option `ReliableCoach(aspects=True)` / `build_coach(aspects=True)`, désactivée dans l'interface.
+
+Essai sur données simulées (4 signes, 60 gestes de test) : fausses fautes 6,7 → 3,3 % ; index plié
+53 → 77 %, majeur 42 → 65 %, geste trop petit 24 → 36 % ; main tournée 65 → 53 %, hésitation
+100 → 93 %. À confirmer sur les 1 035 vidéos webcam (`evaluate_judge_citizen.py --versions seul,seul+aspects`).
+

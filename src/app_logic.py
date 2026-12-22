@@ -101,7 +101,7 @@ def load_citizen(sign, splits=CITIZEN_REF_SPLITS, use_loc=True, root=None):
     return out
 
 
-def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="seul"):
+def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="seul", aspects=False):
     """Construit le coach d'un signe. Retourne dict(coach, demo, n_refs, n_citizen, loc).
     citizen : 'non' (clips Kaggle seulement), 'mixte' (Kaggle + signeurs webcam ASL Citizen
     train/val, s'ils ont ete extraits), 'seul' (signeurs webcam seulement, s'il y en a au moins
@@ -120,7 +120,7 @@ def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="seul"):
     else:
         refs.update(cit)
         source = "kaggle+webcam" if cit else "kaggle"
-    coach = ReliableCoach(FingerManifoldScorer()).fit(refs)
+    coach = ReliableCoach(FingerManifoldScorer(), aspects=aspects).fit(refs)
     return dict(coach=coach, demo=demo, n_refs=len(refs), n_citizen=len(cit), source=source,
                 loc=use_loc)
 
