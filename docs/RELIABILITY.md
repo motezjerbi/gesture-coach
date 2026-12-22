@@ -312,3 +312,11 @@ a déjà été consulté plusieurs fois : tout nouveau réglage devra se faire s
 le test restant pour la confirmation finale. Gain attendu faible : une faute de 45° sur un doigt,
 répartie sur une vidéo complète, reste dans la variabilité des signeurs webcam.
 
+
+### Juge sur les signes présents seulement dans ASL Citizen (119 signes, 1 556 vidéos test)
+
+`evaluate_judge_citizen.py --nouveaux --versions seul` chez Lolo : bons gestes de signeurs
+jamais vus : faute 2,7 %, incertain 18,5 %, conforme 77,2 %, pas de note 1,5 %. Fautes ajoutées
+signalées : index 54 %, majeur 46 %, rotation 45 %, hésitation 92 %, trop petit 35 %.
+Même niveau que sur les signes Kaggle + webcam (faute 2,8 %) : le juge « seul » fonctionne aussi
+pour ces signes, sans réglage à part.
