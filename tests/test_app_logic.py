@@ -52,3 +52,13 @@ def test_main_vue_un_instant_avant_le_signe_ignoree(tmp_path):
     # deux vrais morceaux de geste separes par un trou : refus
     kept, info = al.keep_main_segment(video(list(range(0, 40)) + list(range(80, 120)), "b.parquet"), 10)
     assert kept is None and info == (40, 40, 79)
+
+
+def test_videos_webcam_comme_modeles(tmp_path):
+    d = tmp_path / "drink"; d.mkdir()
+    g = np.random.default_rng(0).normal(size=(12, 24, 3)).astype(np.float32)
+    np.save(d / "train__P1__a.npy", g); np.save(d / "test__P9__b.npy", g)
+    ref = al.load_citizen("drink", root=tmp_path)
+    assert list(ref) == ["citizen_train__P1__a"] and ref["citizen_train__P1__a"].shape == (12, 22, 3)
+    assert list(al.load_citizen("drink", ("test",), root=tmp_path)) == ["citizen_test__P9__b"]
+    assert al.load_citizen("absent", root=tmp_path) == {}

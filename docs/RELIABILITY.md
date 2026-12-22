@@ -250,3 +250,16 @@ Coût : construire le coach d'un signe prend ~1 min au lieu de ~30 s (calibratio
   (préparation). Deux vrais morceaux de geste séparés par un trou : toujours refusé.
 - Verdict : **incertain** (p = 0,18). Passage le moins réussi : index et majeur trop écartés
   (6,6), main tenue immobile à la bouche ~2 s.
+
+## Juge et vraies vidéos webcam (ASL Citizen) — mesure en cours
+Le juge se compare aux clips Kaggle. Question : est-il trop sévère sur de vraies vidéos webcam ?
+Test sur 3 vidéos drink de signeurs ASL Citizen (test) : conforme p = 0,23, incertain p = 0,09,
+conforme p = 0,70. Trop peu pour conclure.
+
+`scripts/evaluate_judge_citizen.py` mesure, sur tous les signeurs « test » (jamais modèles) :
+fausses fautes sur bons gestes, et vraies fautes ajoutées (index et majeur pliés de 45°, main
+tournée de 30°, hésitation, geste trop petit) encore signalées. Trois juges comparés :
+modèles Kaggle seuls (`citizen="non"`, actuel), Kaggle + signeurs webcam train/val (`mixte`),
+webcam seuls (`seul`). Option dans `app_logic.build_coach(citizen=...)`, défaut inchangé
+tant que la mesure n'a pas tranché.
+

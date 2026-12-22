@@ -79,16 +79,46 @@ def load_sign_for_recognition(sign):
     return out
 
 
-def build_coach(sign, use_loc=True, max_refs=80, seed=0):
-    """Construit le coach d'un signe. Retourne dict(coach, demo, n_refs, loc)."""
+CITIZEN = ROOT / "data/asl_citizen"       # videos webcam ASL Citizen extraites (scripts/asl_citizen.py)
+CITIZEN_REF_SPLITS = ("train", "val")      # les signeurs « test » ne servent jamais de modele
+
+
+def load_citizen(sign, splits=CITIZEN_REF_SPLITS, use_loc=True, root=None):
+    """Videos webcam d'un signe, pretes pour le coach : {nom: sequence (T, 22 ou 21, 3)}.
+    La main immobile avant et apres le signe est retiree (comme pour une video perso)."""
+    from src.features import active_span
+    d = pathlib.Path(root or CITIZEN) / sign
+    out = {}
+    for f in sorted(d.glob("*.npy")) if d.exists() else []:
+        if f.name.split("__")[0] not in splits:
+            continue
+        s = np.load(f)[:, :22 if use_loc else 21]
+        if len(s) > 30:
+            a, b = active_span(s)
+            s = s[a:b]
+        if len(s) >= 6:
+            out["citizen_" + f.stem] = canonical(s)
+    return out
+
+
+def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="non"):
+    """Construit le coach d'un signe. Retourne dict(coach, demo, n_refs, n_citizen, loc).
+    citizen : 'non' (clips Kaggle seulement), 'mixte' (Kaggle + signeurs webcam ASL Citizen
+    train/val, s'ils ont ete extraits), 'seul' (signeurs webcam seulement, si au moins 15)."""
     use_loc = use_loc and (DATA / f"{sign}_loc.npz").exists()
     data = load_sign(sign, use_loc)
     keys = list(np.random.default_rng(seed).permutation(list(data)))
     n_demo = max(3, len(keys) // 5)
     demo = {k: data[k] for k in keys[:n_demo]}
     refs = {k: data[k] for k in keys[n_demo:n_demo + max_refs]}
+    cit = load_citizen(sign, use_loc=use_loc) if citizen != "non" else {}
+    if citizen == "seul" and len(cit) >= 15:
+        refs = cit
+    else:
+        refs.update(cit)
     coach = ReliableCoach(FingerManifoldScorer()).fit(refs)
-    return dict(coach=coach, demo=demo, n_refs=len(refs), loc=use_loc)
+    return dict(coach=coach, demo=demo, n_refs=len(refs), n_citizen=len(cit),
+                loc=use_loc)
 
 
 def degrade(seq, name, severity, refs, rng=0):

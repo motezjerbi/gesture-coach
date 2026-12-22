@@ -172,3 +172,6 @@
 - Mesure réelle (modèle Kaggle seul) sur 1 035 vidéos webcam de signeurs jamais vus : 68,2 % bon signe, 82,3 % top 3. Écart Kaggle → webcam : 15 points.
 - Réentraînement avec les signeurs ASL Citizen train/val : 68,2 → 83,1 % bon signe, 82,3 → 93,9 % top 3 sur les signeurs test jamais vus.
 
+## Juge et vidéos webcam
+- 3 vidéos drink de signeurs ASL Citizen : reconnues 3/3 (89, 34, 93 %), jugées conforme / incertain / conforme. Mesure à grande échelle préparée (scripts/evaluate_judge_citizen.py) avant de changer le juge.
+
