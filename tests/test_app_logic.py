@@ -62,3 +62,16 @@ def test_videos_webcam_comme_modeles(tmp_path):
     assert list(ref) == ["citizen_train__P1__a"] and ref["citizen_train__P1__a"].shape == (12, 22, 3)
     assert list(al.load_citizen("drink", ("test",), root=tmp_path)) == ["citizen_test__P9__b"]
     assert al.load_citizen("absent", root=tmp_path) == {}
+
+
+def test_signe_seulement_webcam(tmp_path, monkeypatch):
+    data = population(18, rng=2)
+    d = tmp_path / "cit" / "apple"; d.mkdir(parents=True)
+    for i, g in enumerate(data.values()):
+        np.save(d / f"{'train' if i < 16 else 'test'}__P{i}__v.npy", g)
+    monkeypatch.setattr(al, "CITIZEN", tmp_path / "cit")
+    monkeypatch.setattr(al, "DATA", tmp_path)
+    assert al.list_signs() == [] and al.list_signs(citizen=True) == ["apple"]
+    pack = al.build_coach("apple")
+    assert pack["source"] == "webcam" and pack["n_refs"] == 16 and pack["demo"] == {}
+    assert al.judge(pack["coach"], list(data.values())[17])["statut"] in al.VERDICTS
