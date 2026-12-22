@@ -15,8 +15,8 @@ st.set_page_config(page_title="Gesture Coach", page_icon="🤟", layout="wide")
 
 
 @st.cache_resource(show_spinner=False)
-def get_coach(sign, use_loc):
-    return al.build_coach(sign, use_loc)
+def get_coach(sign, use_loc, citizen="seul"):
+    return al.build_coach(sign, use_loc, citizen=citizen)
 
 
 @st.cache_resource(show_spinner=False)
@@ -101,15 +101,20 @@ st.title("🤟 Gesture Coach")
 tab2, tab1 = st.tabs(["🎥 Ma vidéo", "🧪 Tester avec un geste de natif"])
 
 
-def coach_for(sign, loc):
+def coach_for(sign, loc, citizen="seul"):
     with st.spinner(f"Construction du coach pour « {sign} » (une seule fois par signe, ~30 s)…"):
-        return get_coach(sign, loc)
+        return get_coach(sign, loc, citizen)
+
+
+SOURCES = {"webcam": "de signeurs filmés à la webcam (ASL Citizen)",
+           "kaggle+webcam": "de natifs (clips Kaggle et quelques vidéos webcam)",
+           "kaggle": "de natifs (clips Kaggle ; pas de vidéos webcam pour ce signe)"}
 
 
 # ---------------- onglet 1 : natif, eventuellement abime ----------------
 with tab1:
     sign1 = st.selectbox("Signe", signs, index=signs.index("bye") if "bye" in signs else 0, key="s1")
-    pack = coach_for(sign1, use_loc)
+    pack = coach_for(sign1, use_loc, "non")      # gestes de demo = clips Kaggle : juge Kaggle
     st.write(f"Coach prêt : {pack['n_refs']} gestes de natifs appris. Ces gestes de natifs-ci n'ont "
              "**pas** servi à construire le coach. Vous pouvez en abîmer un volontairement pour voir "
              "si le coach repère la faute.")
@@ -209,6 +214,7 @@ with tab2:
     # --- 2. le jugement ---
     st.subheader(f"2. Jugement du signe « {choice} »")
     pack = coach_for(choice, use_loc)
+    st.caption(f"Comparé à {pack['n_refs']} gestes {SOURCES[pack['source']]}.")
     seq, has_loc2 = al.seq_from_parquet(kept, use_loc=pack["loc"])
     if pack["loc"] and not has_loc2:
         st.warning("Épaules non détectées : le coach juge seulement la forme de la main.")

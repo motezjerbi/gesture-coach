@@ -251,7 +251,7 @@ Coût : construire le coach d'un signe prend ~1 min au lieu de ~30 s (calibratio
 - Verdict : **incertain** (p = 0,18). Passage le moins réussi : index et majeur trop écartés
   (6,6), main tenue immobile à la bouche ~2 s.
 
-## Juge et vraies vidéos webcam (ASL Citizen) — mesure en cours
+## Juge et vraies vidéos webcam (ASL Citizen)
 Le juge se compare aux clips Kaggle. Question : est-il trop sévère sur de vraies vidéos webcam ?
 Test sur 3 vidéos drink de signeurs ASL Citizen (test) : conforme p = 0,23, incertain p = 0,09,
 conforme p = 0,70. Trop peu pour conclure.
@@ -260,6 +260,30 @@ conforme p = 0,70. Trop peu pour conclure.
 fausses fautes sur bons gestes, et vraies fautes ajoutées (index et majeur pliés de 45°, main
 tournée de 30°, hésitation, geste trop petit) encore signalées. Trois juges comparés :
 modèles Kaggle seuls (`citizen="non"`, actuel), Kaggle + signeurs webcam train/val (`mixte`),
-webcam seuls (`seul`). Option dans `app_logic.build_coach(citizen=...)`, défaut inchangé
-tant que la mesure n'a pas tranché.
+webcam seuls (`seul`). Option `app_logic.build_coach(citizen=...)`.
+
+Résultat chez Lolo, 1 035 vidéos webcam de signeurs jamais vus, 72 signes :
+
+| Juge | Faute (bon geste) | Incertain | Conforme | Pas de note |
+|---|---|---|---|---|
+| Kaggle seul (avant) | 11,2 % | 20,6 % | 67,1 % | 1,2 % |
+| Kaggle + webcam | 5,9 % | 13,3 % | 78,8 % | 1,9 % |
+| **Webcam seul (retenu)** | **2,8 %** | 19,4 % | 74,7 % | 3,1 % |
+
+Vraies fautes ajoutées, part signalée (faute ou incertain) :
+
+| Juge | Index 45° | Majeur 45° | Main tournée 30° | Hésitation | Geste trop petit |
+|---|---|---|---|---|---|
+| Kaggle seul | 48 % | 45 % | 36 % | 100 % | 28 % |
+| Kaggle + webcam | 34 % | 36 % | 27 % | 99 % | 21 % |
+| **Webcam seul** | **50 %** | **47 %** | **52 %** | 94 % | **37 %** |
+
+Le juge Kaggle était trop sévère sur de vraies vidéos webcam (11,2 % de fausses fautes au lieu des
+5 % promis) : il comparait à des clips d'un autre format. Le juge webcam tient la promesse (2,8 %)
+et détecte autant ou mieux, sauf l'hésitation (94 %). Retenu dans l'interface (onglet « Ma vidéo »).
+Signes sans au moins 15 vidéos webcam : Kaggle + webcam disponibles ; sans vidéo webcam : Kaggle.
+L'onglet « Tester avec un geste de natif » garde le juge Kaggle (ses gestes sont des clips Kaggle).
+
+Limite : la détection reste moyenne (environ une faute de doigt sur deux à 45°, geste trop petit
+37 % contre 22 % de bons gestes déjà signalés). Le juge regarde surtout l'ensemble du geste.
 

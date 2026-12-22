@@ -101,10 +101,13 @@ def load_citizen(sign, splits=CITIZEN_REF_SPLITS, use_loc=True, root=None):
     return out
 
 
-def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="non"):
+def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="seul"):
     """Construit le coach d'un signe. Retourne dict(coach, demo, n_refs, n_citizen, loc).
     citizen : 'non' (clips Kaggle seulement), 'mixte' (Kaggle + signeurs webcam ASL Citizen
-    train/val, s'ils ont ete extraits), 'seul' (signeurs webcam seulement, si au moins 15)."""
+    train/val, s'ils ont ete extraits), 'seul' (signeurs webcam seulement, s'il y en a au moins
+    15 ; sinon Kaggle + ceux qu'il y a). Defaut 'seul' : mesure sur 1 035 videos webcam de
+    signeurs jamais vus (docs/RELIABILITY.md) : fausses fautes 11,2 % (non) -> 2,8 % (seul),
+    vraies fautes aussi bien ou mieux detectees, sauf l'hesitation (100 -> 94 %)."""
     use_loc = use_loc and (DATA / f"{sign}_loc.npz").exists()
     data = load_sign(sign, use_loc)
     keys = list(np.random.default_rng(seed).permutation(list(data)))
@@ -113,11 +116,12 @@ def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="non"):
     refs = {k: data[k] for k in keys[n_demo:n_demo + max_refs]}
     cit = load_citizen(sign, use_loc=use_loc) if citizen != "non" else {}
     if citizen == "seul" and len(cit) >= 15:
-        refs = cit
+        refs, source = cit, "webcam"
     else:
         refs.update(cit)
+        source = "kaggle+webcam" if cit else "kaggle"
     coach = ReliableCoach(FingerManifoldScorer()).fit(refs)
-    return dict(coach=coach, demo=demo, n_refs=len(refs), n_citizen=len(cit),
+    return dict(coach=coach, demo=demo, n_refs=len(refs), n_citizen=len(cit), source=source,
                 loc=use_loc)
 
 
