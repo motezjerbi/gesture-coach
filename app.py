@@ -72,7 +72,8 @@ def show_result(res, seq, pack):
 
 # ---------------- barre de gauche ----------------
 st.sidebar.title("🤟 Gesture Coach")
-signs = al.list_signs()
+signs = al.list_signs(citizen=True)
+kaggle_signs = al.list_signs()
 if not signs:
     st.error("Aucun signe trouvé dans data/processed/. Lancez d'abord scripts/build_signs.py (voir README).")
     st.stop()
@@ -113,7 +114,7 @@ SOURCES = {"webcam": "de signeurs filmés à la webcam (ASL Citizen)",
 
 # ---------------- onglet 1 : natif, eventuellement abime ----------------
 with tab1:
-    sign1 = st.selectbox("Signe", signs, index=signs.index("bye") if "bye" in signs else 0, key="s1")
+    sign1 = st.selectbox("Signe", kaggle_signs, index=kaggle_signs.index("bye") if "bye" in kaggle_signs else 0, key="s1")
     pack = coach_for(sign1, use_loc, "non")      # gestes de demo = clips Kaggle : juge Kaggle
     st.write(f"Coach prêt : {pack['n_refs']} gestes de natifs appris. Ces gestes de natifs-ci n'ont "
              "**pas** servi à construire le coach. Vous pouvez en abîmer un volontairement pour voir "

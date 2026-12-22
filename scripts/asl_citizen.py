@@ -75,6 +75,20 @@ def match(rows, signs):
     return out
 
 
+def extra_signs(rows, signs, n):
+    """Les n signes ASL Citizen les plus fournis qui ne sont pas deja chez nous. On ecarte les
+    noms qui regroupent plusieurs variantes (GLASS1, GLASS2... : des signes differents) et ceux
+    deja couverts par une correspondance."""
+    from collections import Counter, defaultdict
+    have = {norm_gloss(s) for s in signs} | set(ALIASES)
+    raw = defaultdict(set)
+    for r in rows:
+        raw[norm_gloss(r["gloss"])].add(r["gloss"].strip().upper())
+    count = Counter(norm_gloss(r["gloss"]) for r in rows)
+    ok = [g for g, _ in count.most_common() if g and g not in have and len(raw[g]) == 1]
+    return ok[:n]
+
+
 def find_member(z, video, index={}):
     if not index:
         for n in z.namelist():
@@ -82,13 +96,18 @@ def find_member(z, video, index={}):
     return index.get(pathlib.Path(video).name)
 
 
-def extract(zip_path, signs, log=print, limit=None):
+def extract(zip_path, signs, log=print, limit=None, add=0):
     """Points de chaque video de nos signes -> data/asl_citizen/<signe>/<split>__<video>.npy
     (sequence de reconnaissance, 24 points). Reprend la ou on s'etait arrete."""
     from src.video import video_to_dataframe
     from src import app_logic as al
     with zipfile.ZipFile(pathlib.Path(zip_path).expanduser()) as z:
-        rows = match(read_splits(z), signs)
+        all_rows = read_splits(z)
+        if add:
+            new = extra_signs(all_rows, signs, add)
+            log(f"+ {len(new)} signes presents seulement dans ASL Citizen : {', '.join(new[:12])}...")
+            signs = list(signs) + new
+        rows = match(all_rows, signs)
         if limit:
             rows = rows[:limit]
         done_file = OUT / "_faits.jsonl"; OUT.mkdir(parents=True, exist_ok=True)
@@ -170,6 +189,8 @@ if __name__ == "__main__":
     ap.add_argument("--extraire", action="store_true")
     ap.add_argument("--chercher", default="", help="mots separes par des virgules : glosses qui les contiennent")
     ap.add_argument("--limite", type=int, default=None, help="seulement N videos (essai)")
+    ap.add_argument("--ajouter", type=int, default=0,
+                    help="ajoute les N signes ASL Citizen les plus fournis qui ne sont pas chez nous")
     ap.add_argument("--mesurer", action="store_true")
     ap.add_argument("--decoupage", default="test", help="test, val, train ou tout")
     args = ap.parse_args()
@@ -184,6 +205,10 @@ if __name__ == "__main__":
             print(f"{len(found)}/{len(signs)} de nos signes trouves, {len(m)} videos")
             print("absents :", ", ".join(s for s in signs if s not in found) or "aucun")
             print("exemple de lignes :", rows[:2])
+            from collections import Counter
+            c = Counter(norm_gloss(r["gloss"]) for r in rows)
+            print(f"videos par signe ASL Citizen : mediane {int(np.median(list(c.values())))}, "
+                  f"{sum(v >= 25 for v in c.values())} signes avec au moins 25 videos")
     if args.chercher:
         with zipfile.ZipFile(pathlib.Path(args.zip).expanduser()) as z:
             glosses = sorted({r["gloss"] for r in read_splits(z)})
@@ -191,7 +216,7 @@ if __name__ == "__main__":
             hits = [g for g in glosses if w.strip().lower() in norm_gloss(g)]
             print(f"{w.strip():12s} -> {', '.join(hits[:15]) or '(rien)'}")
     if args.extraire:
-        extract(args.zip, signs, limit=args.limite)
+        extract(args.zip, signs, limit=args.limite, add=args.ajouter)
         st = [json.loads(l)["status"] for l in (OUT / "_faits.jsonl").read_text().splitlines()]
         print({k: st.count(k) for k in sorted(set(st))})
     if args.mesurer:
@@ -202,5 +227,11 @@ if __name__ == "__main__":
             sys.exit("rien d'extrait : lancez d'abord --extraire")
         a1, a3, n, per = measure(rec, data)
         print(f"ASL Citizen ({args.decoupage}) : bon signe {a1:.1f} %, dans le top 3 {a3:.1f} % (n = {n} videos)")
+        kag = set(signs)
+        for name, keep in (("signes Kaggle + webcam", lambda k: k in kag), ("signes webcam seulement", lambda k: k not in kag)):
+            sub = {k: v for k, v in per.items() if keep(k)}
+            if sub:
+                ok = sum(a for a, _ in sub.values()); tot = sum(b for _, b in sub.values())
+                print(f"  {name} : {len(sub)} signes, bon signe {100 * ok / tot:.1f} % (n = {tot})")
         worst = sorted(per.items(), key=lambda kv: kv[1][0] / kv[1][1])[:10]
         print("signes les moins bien reconnus : " + ", ".join(f"{s} {ok}/{t}" for s, (ok, t) in worst))

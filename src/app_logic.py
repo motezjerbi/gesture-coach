@@ -48,8 +48,18 @@ VERDICTS = {
 }
 
 
-def list_signs():
-    return sorted(p.stem for p in DATA.glob("*.npz") if not p.stem.endswith(("_loc", "_face")))
+def list_signs(citizen=False, min_videos=15):
+    """Signes connus : ceux de data/processed (clips Kaggle) ; avec citizen=True, aussi ceux qui
+    n'existent que dans ASL Citizen (data/asl_citizen), s'ils ont au moins `min_videos` videos
+    de signeurs train/val (assez pour servir de modeles au juge)."""
+    out = {p.stem for p in DATA.glob("*.npz") if not p.stem.endswith(("_loc", "_face"))}
+    if citizen and CITIZEN.exists():
+        for d in CITIZEN.iterdir():
+            if d.is_dir() and d.name not in out:
+                n = sum(f.name.split("__")[0] in CITIZEN_REF_SPLITS for f in d.glob("*.npy"))
+                if n >= min_videos:
+                    out.add(d.name)
+    return sorted(out)
 
 
 def load_sign(sign, use_loc=True):
@@ -108,6 +118,10 @@ def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="seul", aspects
     15 ; sinon Kaggle + ceux qu'il y a). Defaut 'seul' : mesure sur 1 035 videos webcam de
     signeurs jamais vus (docs/RELIABILITY.md) : fausses fautes 11,2 % (non) -> 2,8 % (seul),
     vraies fautes aussi bien ou mieux detectees, sauf l'hesitation (100 -> 94 %)."""
+    if not (DATA / f"{sign}.npz").exists():           # signe present seulement dans ASL Citizen
+        cit = load_citizen(sign, use_loc=use_loc)
+        coach = ReliableCoach(FingerManifoldScorer(), aspects=aspects).fit(cit)
+        return dict(coach=coach, demo={}, n_refs=len(cit), n_citizen=len(cit), source="webcam", loc=use_loc)
     use_loc = use_loc and (DATA / f"{sign}_loc.npz").exists()
     data = load_sign(sign, use_loc)
     keys = list(np.random.default_rng(seed).permutation(list(data)))

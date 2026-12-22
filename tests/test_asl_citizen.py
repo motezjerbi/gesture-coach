@@ -19,3 +19,9 @@ def test_decoupage_et_signes_communs(tmp_path):
     d = tmp_path / "out" / "drink"; d.mkdir(parents=True)
     np.save(d / "train__P1__1.npy", np.zeros((8, 24, 3))); np.save(d / "test__P9__3.npy", np.zeros((8, 24, 3)))
     assert len(ac.load("train", tmp_path / "out")["drink"]) == 1 and len(ac.load(None, tmp_path / "out")["drink"]) == 2
+
+
+def test_signes_en_plus():
+    rows = [dict(split="train", video=f"{i}.mp4", gloss=g, participant="P")
+            for i, g in enumerate(["APPLE"] * 3 + ["GLASS1", "GLASS2"] * 4 + ["DRINK1"] * 5 + ["EAT"] * 6 + ["BOOK"] * 2)]
+    assert ac.extra_signs(rows, ["drink"], 5) == ["apple", "book"]

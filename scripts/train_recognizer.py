@@ -43,9 +43,15 @@ if args.citizen:
             extra.setdefault(k, []).extend(v)
     if not face:
         sys.exit("--citizen demande les fichiers *_face.npz (build_signs.py --refaire)")
+    n_new = 0
     for k, v in extra.items():
         if k in data:
             data[k] += [x[:, :24] for x in v] * args.citizen_poids
+        elif len(v) >= 15:                       # signe present seulement dans ASL Citizen (meme seuil que l'interface)
+            data[k] = [x[:, :24] for x in v] * args.citizen_poids
+            n_new += 1
+    if n_new:
+        print(f"+ {n_new} signes presents seulement dans ASL Citizen")
     print(f"+ {sum(map(len, extra.values()))} videos ASL Citizen (signeurs train/val), comptees {args.citizen_poids} fois")
 if args.max_par_signe:
     pick = np.random.default_rng(0)
