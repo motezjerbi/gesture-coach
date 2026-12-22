@@ -238,3 +238,25 @@ c'est la limite de 21 signes appris sur des natifs qui ne signent pas tous comme
 - Apprendre des vidéos confirmées par l'utilisateur (personnalisation).
 - Plus de signes et plus de signeurs (archive Kaggle complète, comme pour l'encodeur).
 - Ajouter le mouvement du poignet (vitesse, direction), aujourd'hui seulement sa position.
+
+
+## Rééquilibrage, puis paires de signes qui se confondent
+
+`--equilibre 0.5` (chez Lolo, 198 signes) : nouveaux signes 60,4 → 65,1 %, anciens 80,7 → 80,5 %,
+ensemble 68,5 → 71,2 % (top 3 84,1 %). Gardé.
+
+Erreurs restantes les plus fréquentes : duck→goose, hear→ear, pretend→mouse, brave↔health,
+listen→hear, home↔kiss, penny→think. Beaucoup de ces paires sont **presque le même geste**
+en ASL (hear/ear : l'index vers l'oreille ; home/kiss : bout des doigts à la bouche puis à la
+joue ; brave/health : mêmes mains, même trajet). Aucun réglage du modèle ne les départagera
+de façon fiable : seul le contexte le fait. Elles restent dans le top 3.
+
+Piste « plusieurs réseaux qui votent » (`--reseaux 3`) : testée sur 21 signes, +1,2 point avec
+toutes les vidéos, −1,5 avec 20 vidéos par signe (bruit de mesure) : pas de gain net, non retenue.
+
+Ce qui manque vraiment : **l'autre main**. Seule la main principale est suivie, alors que
+beaucoup de signes se font à deux mains (alarm : l'index tape la paume de l'autre main, confondu
+avec brown qui se fait à une main). Avant de refaire l'extraction ASL Citizen (plusieurs heures),
+`scripts/experience_deux_mains.py` mesure le gain sur les fichiers Kaggle, qui contiennent déjà
+les deux mains : 2 points de plus (poignet et bout de l'index de l'autre main, repère des
+épaules, main absente = au repos), deux modèles identiques comparés sur des personnes jamais vues.

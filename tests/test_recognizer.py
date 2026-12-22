@@ -82,3 +82,15 @@ def test_equilibre_des_signes():
     data["ouvert"] = data["ouvert"][:3]                  # signe peu fourni
     rec = Recognizer.train(data, epochs=1, log=None, width=0.5, balance=1.0)
     assert rec.signs == ["index_plie", "ouvert"]
+
+
+def test_plusieurs_reseaux(tmp_path):
+    data = _two_signs(10, 5)
+    rec = Recognizer.train(data, epochs=2, log=None, width=0.5, members=2)
+    seq = data["ouvert"][0]
+    p = rec.proba(seq)
+    assert abs(sum(p.values()) - 1) < 1e-4
+    rec.save(tmp_path / "m.pt")
+    rec2 = Recognizer.load(tmp_path / "m.pt")
+    assert abs(rec2.proba(seq)["ouvert"] - p["ouvert"]) < 1e-5
+    assert rec2.adapt({"ouvert": data["ouvert"][:2]}, data, epochs=1, log=None).signs == rec.signs

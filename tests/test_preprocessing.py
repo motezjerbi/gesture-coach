@@ -46,3 +46,16 @@ def test_pouce_et_index_par_rapport_a_la_bouche(tmp_path):
     from src.preprocessing import with_location
     hand = np.zeros((5, 21, 3), np.float32)
     assert with_location(hand, np.concatenate([loc, fc], 1)).shape == (5, 24, 3)
+
+
+def test_autre_main(tmp_path):
+    p = tmp_path / "o.parquet"; _fake_parquet(p)
+    *_, oth, _ = load_hand_and_location(p, face=True, other=True)
+    assert np.allclose(oth, [0.0, 1.5, 0.0, 1.5])                 # autre main absente : au repos
+    rows = pd.read_parquet(p)
+    extra = [(t, "left_hand", i, 0.3, 0.8, 0.0) for t in (0, 1, 3) for i in range(21)]
+    pd.concat([rows, pd.DataFrame(extra, columns=rows.columns)]).to_parquet(p)
+    *_, oth, _ = load_hand_and_location(p, face=True, other=True)
+    # poignet de l'autre main en (0.3, 0.8) ; epaules centrees en (0.5, 0.7), largeur 0.2
+    assert np.allclose(oth[:3, :2], [(0.3 - 0.5) / 0.2, (0.8 - 0.7) / 0.2], atol=1e-5)   # images 0, 1, 3
+    assert np.allclose(oth[3:, :2], [0.0, 1.5])                                          # images 4, 5 : absente

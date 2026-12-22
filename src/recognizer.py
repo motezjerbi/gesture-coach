@@ -40,6 +40,18 @@ class SignNet(nn.Module):
         return self.head(torch.cat([h.mean(-1), h.amax(-1)], 1))
 
 
+class Ensemble(nn.Module):
+    """Plusieurs SignNet entraines avec des tirages differents ; on moyenne leurs probabilites.
+    Renvoie log(moyenne des probas) : un softmax dessus redonne exactement la moyenne."""
+    def __init__(self, nets):
+        super().__init__()
+        self.nets = nn.ModuleList(nets)
+
+    def forward(self, x):
+        p = torch.stack([torch.softmax(n(x), 1) for n in self.nets]).mean(0)
+        return torch.log(p.clamp_min(1e-8))
+
+
 def _fixed(f):
     t = np.linspace(0, len(f) - 1, T)
     return np.stack([np.interp(t, np.arange(len(f)), f[:, j]) for j in range(f.shape[1])], 1).astype(np.float32)
@@ -164,12 +176,13 @@ class Recognizer:
     threshold = 0.4
 
     @classmethod
-    def train(cls, data, epochs=25, seed=0, log=print, width=1.0, motion=True, balance=0.0):
+    def train(cls, data, epochs=25, seed=0, log=print, width=1.0, motion=True, balance=0.0, members=1):
         """data : {signe: [sequences (T, 22 ou 24, 3)]}. Retourne un Recognizer entraine.
         motion : ajoute la direction et la vitesse du poignet (si l'emplacement est connu).
         balance : 0 = chaque geste compte pareil ; 1 = chaque SIGNE compte pareil (les signes
         peu fournis, comme ceux venus seulement d'ASL Citizen, sont tires plus souvent) ;
-        entre les deux, poids 1 / (nombre de gestes du signe) ** balance."""
+        entre les deux, poids 1 / (nombre de gestes du signe) ** balance.
+        members : nombre de reseaux entraines (tirages differents) dont on moyenne les avis."""
         torch.manual_seed(seed)
         rng = np.random.default_rng(seed)
         label = {k: SYNONYMS.get(k, k) if SYNONYMS.get(k, k) in data else k for k in data}
@@ -189,7 +202,17 @@ class Recognizer:
         if balance:
             cnt = np.bincount(labels)
             w = [1.0 / cnt[y] ** balance for y in labels]
-        rec._fit(feats, labels, n_loc, epochs, 3e-3, rng, log, weights=w)
+        nets = []
+        for m in range(members):
+            if m:
+                torch.manual_seed(seed + m)
+                rec.net = SignNet(allf.shape[1], len(signs), width)
+                if log:
+                    log(f"reseau {m + 1}/{members}")
+            rec._fit(feats, labels, n_loc, epochs, 3e-3, np.random.default_rng(seed + m), log, weights=w)
+            nets.append(rec.net)
+        if members > 1:
+            rec.net = Ensemble(nets)
         return rec
 
     def _fit(self, feats, labels, n_loc, epochs, lr, rng, log, weights=None):
@@ -241,12 +264,15 @@ class Recognizer:
     def save(self, path):
         torch.save({"signs": self.signs, "mu": torch.tensor(self.mu), "sd": torch.tensor(self.sd),
                     "n_in": int(len(self.mu)), "width": float(getattr(self, "width", 1.0)), "motion": bool(self.motion), "typical_len": int(getattr(self, "typical_len", 20)), "n_perso": int(getattr(self, "n_perso", 0)), "threshold": float(self.threshold),
+                    "members": len(self.net.nets) if isinstance(self.net, Ensemble) else 1,
                     "state": self.net.state_dict()}, path)
 
     @classmethod
     def load(cls, path):
         d = torch.load(path, weights_only=True)          # ne peut pas executer de code
-        net = SignNet(d["n_in"], len(d["signs"]), float(d.get("width", 1.0)))
+        make = lambda: SignNet(d["n_in"], len(d["signs"]), float(d.get("width", 1.0)))
+        m = int(d.get("members", 1))
+        net = Ensemble([make() for _ in range(m)]) if m > 1 else make()
         net.load_state_dict(d["state"])
         rec = cls(d["signs"], d["mu"].numpy(), d["sd"].numpy(), net)
         rec.threshold = d["threshold"]

@@ -26,6 +26,8 @@ ap.add_argument("--citizen", action="store_true", help="ajoute les videos ASL Ci
 ap.add_argument("--citizen-poids", type=int, default=3, help="chaque video ASL Citizen compte N fois (elles sont peu nombreuses mais proches des videos perso)")
 ap.add_argument("--equilibre", type=float, default=0.0,
                 help="0 = chaque geste compte pareil, 1 = chaque signe compte pareil (0.5 = entre les deux)")
+ap.add_argument("--reseaux", type=int, default=1,
+                help="nombre de reseaux entraines dont on moyenne les avis (3 = plus fiable, 3 fois plus long)")
 ap.add_argument("--inconnus", type=int, default=4, help="signes retires pour tester le refus d'un signe inconnu")
 args = ap.parse_args()
 
@@ -77,7 +79,8 @@ if args.eval:
     syn = set(SYNONYMS) | set(SYNONYMS.values())
     unknown = list(rng.choice([s for s in signs if s not in syn], args.inconnus, replace=False))
     t = time.time()
-    rec = Recognizer.train({s: v for s, v in train.items() if s not in unknown}, epochs=args.epochs, width=args.largeur, motion=not args.sans_mouvement, log=None)
+    rec = Recognizer.train({s: v for s, v in train.items() if s not in unknown}, epochs=args.epochs, width=args.largeur, motion=not args.sans_mouvement, log=None,
+                          balance=args.equilibre, members=args.reseaux)
     print(f"entraine en {time.time() - t:.0f} s (sans {', '.join(unknown)})")
     known = [s for s in signs if s not in unknown]
 
@@ -104,7 +107,7 @@ if args.eval:
 
 t = time.time()
 rec = Recognizer.train(data, epochs=args.epochs, width=args.largeur, motion=not args.sans_mouvement,
-                       balance=args.equilibre)
+                       balance=args.equilibre, members=args.reseaux)
 rec.threshold = args.seuil
 out = ROOT / "models/reconnaissance.pt"; out.parent.mkdir(exist_ok=True)
 rec.save(out)

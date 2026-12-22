@@ -44,7 +44,10 @@ def _pose_track(df, idx, frames):
     return p.to_numpy(dtype=np.float32)
 
 
-def load_hand_and_location(path, face=False):
+OTHER_REST = (0.0, 1.5)   # main non detectee : en general au repos, sous le cadre (1,5 largeur d'epaules sous les epaules)
+
+
+def load_hand_and_location(path, face=False, other=False):
     """Retourne (main T x 21 x 3 normalisee, emplacement T x 2, nom de la main).
 
     Emplacement = position du poignet par rapport au milieu des epaules, divisee par la
@@ -55,6 +58,8 @@ def load_hand_and_location(path, face=False):
     face=True : retourne en plus (T, 4) = bouts du pouce puis de l'index par rapport au milieu
     de la bouche, meme repere et meme unite (largeur des epaules). Sert a la reconnaissance :
     beaucoup de signes ne different que par l'endroit touche pres du visage.
+    other=True (avec face=True) : retourne aussi (T, 4) = poignet puis bout de l'index de
+    l'AUTRE main, meme repere ; main absente -> position de repos OTHER_REST.
     """
     df = pd.read_parquet(path)
     hand = max(HANDS, key=lambda h: df[df.type == h].x.notna().sum())
@@ -76,12 +81,23 @@ def load_hand_and_location(path, face=False):
         loc = loc @ R
         mouth = (_pose_track(df, MOUTH_L, frames) + _pose_track(df, MOUTH_R, frames)) / 2
         fc = np.concatenate([(arr[:, k, :2] - mouth) / (width + 1e-8) @ R for k in (THUMB_TIP, INDEX_TIP)], 1)
+        oth = np.tile(np.array(OTHER_REST * 2, dtype=np.float32), (len(arr), 1))
+        o = [h for h in HANDS if h != hand][0]
+        for j, k in enumerate((WRIST, INDEX_TIP)):
+            q = df[(df.type == o) & (df.landmark_index == k)].set_index("frame")[["x", "y"]]
+            q = q[~q.index.duplicated()].reindex(frames).to_numpy(dtype=np.float32)
+            ok = ~np.isnan(q).any(1)
+            oth[ok, 2 * j:2 * j + 2] = ((q[ok] - center[ok]) / (width + 1e-8)) @ R
     else:
         loc = np.full((len(arr), 2), np.nan, dtype=np.float32)
         fc = np.full((len(arr), 4), np.nan, dtype=np.float32)
+        oth = np.full((len(arr), 4), np.nan, dtype=np.float32)
     if hand == "left_hand":
         loc[:, 0] *= -1
         fc[:, [0, 2]] *= -1
+        oth[:, [0, 2]] *= -1
+    if face and other:
+        return normalize(arr, hand), loc.astype(np.float32), fc.astype(np.float32), oth.astype(np.float32), hand
     if face:
         return normalize(arr, hand), loc.astype(np.float32), fc.astype(np.float32), hand
     return normalize(arr, hand), loc.astype(np.float32), hand
