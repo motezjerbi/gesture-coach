@@ -260,3 +260,17 @@ avec brown qui se fait à une main). Avant de refaire l'extraction ASL Citizen (
 `scripts/experience_deux_mains.py` mesure le gain sur les fichiers Kaggle, qui contiennent déjà
 les deux mains : 2 points de plus (poignet et bout de l'index de l'autre main, repère des
 épaules, main absente = au repos), deux modèles identiques comparés sur des personnes jamais vues.
+
+Résultat chez Lolo (80 signes Kaggle, 12 000 fichiers, 4 personnes de test) : l'autre main est
+visible moins de la moitié du temps pour **les 80 signes** ; une main 65,4 %, deux mains 65,7 %.
+Le code n'est pas en cause (testé sur des fichiers où l'autre main est présente) : les vidéos
+Kaggle sont filmées au téléphone, souvent tenu dans l'autre main, qui n'apparaît presque jamais.
+Kaggle ne peut donc pas répondre à la question.
+
+Test sur ASL Citizen (webcam, les deux mains libres), à petite échelle d'abord :
+`asl_citizen.py --extraire --deux-mains` extrait seulement 32 signes (les paires les plus
+confondues + des signes à deux mains, liste `SIGNES_2MAINS`) dans `data/asl_citizen_2mains/`,
+en suivant les deux mains (`video_to_dataframe(num_hands=2)` : deux pistes suivies d'une image
+à l'autre, doublons ignorés, étiquette gauche/droite votée par piste, car MediaPipe se trompe
+souvent d'étiquette). Puis `experience_deux_mains.py --citizen` compare une main / deux mains
+sur les signeurs de test officiels, 3 entraînements additionnés pour limiter le bruit.

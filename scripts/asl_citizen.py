@@ -23,6 +23,11 @@ sys.path.insert(0, str(ROOT))
 import numpy as np
 
 OUT = ROOT / "data/asl_citizen"
+OUT2 = ROOT / "data/asl_citizen_2mains"      # experience deux mains (experience_deux_mains.py --citizen)
+# signes de l'experience deux mains : les paires les plus confondues + des signes a deux mains
+SIGNES_2MAINS = ("alarm,brown,calltty,closet,cigarette,recording,find,boxing,make,creditcard,pen,"
+                 "each,chase,egypt,up,brave,health,lighter,which,home,kiss,hear,ear,listen,"
+                 "duck,goose,pretend,mouse,penny,think,talk,cat")
 
 
 def norm_gloss(g):
@@ -96,9 +101,11 @@ def find_member(z, video, index={}):
     return index.get(pathlib.Path(video).name)
 
 
-def extract(zip_path, signs, log=print, limit=None, add=0):
+def extract(zip_path, signs, log=print, limit=None, add=0, two_hands=False):
     """Points de chaque video de nos signes -> data/asl_citizen/<signe>/<split>__<video>.npy
-    (sequence de reconnaissance, 24 points). Reprend la ou on s'etait arrete."""
+    (sequence de reconnaissance, 24 points). Reprend la ou on s'etait arrete.
+    two_hands : experience, l'autre main est suivie aussi -> data/asl_citizen_2mains/ (26 points)."""
+    out = OUT2 if two_hands else OUT
     from src.video import video_to_dataframe
     from src import app_logic as al
     with zipfile.ZipFile(pathlib.Path(zip_path).expanduser()) as z:
@@ -110,7 +117,7 @@ def extract(zip_path, signs, log=print, limit=None, add=0):
         rows = match(all_rows, signs)
         if limit:
             rows = rows[:limit]
-        done_file = OUT / "_faits.jsonl"; OUT.mkdir(parents=True, exist_ok=True)
+        done_file = out / "_faits.jsonl"; out.mkdir(parents=True, exist_ok=True)
         done = set()
         if done_file.exists():
             done = {json.loads(l)["video"] for l in done_file.read_text().splitlines() if l.strip()}
@@ -127,17 +134,17 @@ def extract(zip_path, signs, log=print, limit=None, add=0):
                 mp4 = tmp / pathlib.Path(member).name
                 mp4.write_bytes(z.read(member))
                 try:
-                    df, n, with_hand = video_to_dataframe(mp4)
+                    df, n, with_hand = video_to_dataframe(mp4, num_hands=2 if two_hands else 1)
                     pq = mp4.with_suffix(".parquet"); df.to_parquet(pq)
                     kept, info = al.keep_main_segment(pq, 10) if with_hand else (None, None)
                     if kept is None:
                         status = "main absente ou coupee"
                     else:
-                        seq, has_loc = al.seq_from_parquet(kept, use_loc="visage")
+                        seq, has_loc = al.seq_from_parquet(kept, use_loc="deux_mains" if two_hands else "visage")
                         if not has_loc or len(seq) < 6:
                             status = "epaules absentes"
                         else:
-                            d = OUT / r["sign"]; d.mkdir(exist_ok=True)
+                            d = out / r["sign"]; d.mkdir(exist_ok=True)
                             np.save(d / f"{r['split']}__{r['participant']}__{pathlib.Path(member).stem}.npy", seq)
                 except Exception as e:                       # video illisible : on note et on continue
                     status = f"erreur {type(e).__name__}"
@@ -194,6 +201,9 @@ if __name__ == "__main__":
     ap.add_argument("--limite", type=int, default=None, help="seulement N videos (essai)")
     ap.add_argument("--ajouter", type=int, default=0,
                     help="ajoute les N signes ASL Citizen les plus fournis qui ne sont pas chez nous")
+    ap.add_argument("--deux-mains", action="store_true",
+                    help="experience : extrait aussi l'autre main, pour quelques signes (--signes) -> data/asl_citizen_2mains")
+    ap.add_argument("--signes", default="", help="signes separes par des virgules (defaut avec --deux-mains : paires confondues)")
     ap.add_argument("--mesurer", action="store_true")
     ap.add_argument("--decoupage", default="test", help="test, val, train ou tout")
     args = ap.parse_args()
@@ -218,9 +228,11 @@ if __name__ == "__main__":
         for w in args.chercher.split(","):
             hits = [g for g in glosses if w.strip().lower() in norm_gloss(g)]
             print(f"{w.strip():12s} -> {', '.join(hits[:15]) or '(rien)'}")
+    if args.signes or args.deux_mains:
+        signs = [x.strip() for x in (args.signes or SIGNES_2MAINS).split(",") if x.strip()]
     if args.extraire:
-        extract(args.zip, signs, limit=args.limite, add=args.ajouter)
-        st = [json.loads(l)["status"] for l in (OUT / "_faits.jsonl").read_text().splitlines()]
+        extract(args.zip, signs, limit=args.limite, add=args.ajouter, two_hands=args.deux_mains)
+        st = [json.loads(l)["status"] for l in ((OUT2 if args.deux_mains else OUT) / "_faits.jsonl").read_text().splitlines()]
         print({k: st.count(k) for k in sorted(set(st))})
     if args.mesurer:
         from src.app_logic import load_recognizer

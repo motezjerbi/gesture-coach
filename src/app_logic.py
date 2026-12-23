@@ -187,8 +187,10 @@ def seq_from_parquet(path, use_loc=True):
     if not fixed.type.equals(df.type):           # etiquettes gauche/droite instables : corrigees
         path = pathlib.Path(str(path)).with_name(pathlib.Path(str(path)).stem + "_main_unique.parquet")
         fixed.to_parquet(path)
-    hand, loc, fc, _ = load_hand_and_location(path, face=True)
+    hand, loc, fc, oth, _ = load_hand_and_location(path, face=True, other=True)
     has_loc = bool(np.isfinite(loc).all()) and len(loc) > 0
+    if use_loc == "deux_mains" and has_loc:      # experience : + poignet et index de l'autre main (26 points)
+        return canonical(with_location(hand, np.concatenate([loc, np.nan_to_num(fc), oth], 1))), has_loc
     if use_loc == "visage" and has_loc:          # pour la reconnaissance : 24 points
         return canonical(with_location(hand, np.concatenate([loc, np.nan_to_num(fc)], 1))), has_loc
     seq = with_location(hand, loc) if (use_loc and has_loc) else hand

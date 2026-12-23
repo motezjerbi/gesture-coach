@@ -10,14 +10,20 @@ et bout de l'index de l'autre main, par rapport aux epaules ; main absente = au 
 entraine deux modeles identiques (meme decoupage, memes reglages), sans puis avec l'autre main,
 et les compare sur des PERSONNES jamais vues a l'entrainement.
 
+Resultat chez Lolo : les fichiers Kaggle ne montrent presque jamais l'autre main (videos
+filmees au telephone tenu dans l'autre main), donc rien a mesurer. D'ou --citizen : les
+signeurs ASL Citizen sont devant une webcam, les deux mains libres. Il faut d'abord extraire
+quelques signes avec les deux mains (asl_citizen.py --extraire --deux-mains).
+
 Usage :
   python scripts/experience_deux_mains.py                  # ~45 min a 1 h sur CPU (80 signes)
+  python scripts/experience_deux_mains.py --citizen        # sur data/asl_citizen_2mains, decoupage officiel
   python scripts/experience_deux_mains.py --max-par-signe 60 --epoques 20   # essai rapide
 Rien n'est ecrit dans models/ ni data/ : c'est une mesure.
 """
 import argparse, pathlib, sys, time
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 import numpy as np, pandas as pd
 from src.preprocessing import load_hand_and_location, with_location
 from src.recognizer import Recognizer, SYNONYMS
@@ -37,12 +43,13 @@ def build(rows, min_frames=5):
     return out
 
 
-def compare(data, n_test_people=4, epochs=40, seed=0, log=print):
+def compare(data, n_test_people=4, epochs=40, seed=0, log=print, test_p=None):
     """Decoupage par personne, puis meme entrainement sans (24 points) et avec (26 points) l'autre main.
     Retourne {nom: {signe: (bons, total)}}, {nom: top3 global}, personnes de test."""
     people = sorted({p for v in data.values() for p, *_ in v})
     rng = np.random.default_rng(seed)
-    test_p = set(rng.choice(people, min(n_test_people, max(1, len(people) // 4)), replace=False).tolist())
+    if test_p is None:
+        test_p = set(rng.choice(people, min(n_test_people, max(1, len(people) // 4)), replace=False).tolist())
     res, top3 = {}, {}
     for name, k in (("une main", 1), ("deux mains", 2)):
         train = {s: [x[k] for x in v if x[0] not in test_p] for s, v in data.items()}
@@ -76,7 +83,45 @@ if __name__ == "__main__":
     ap.add_argument("--max-par-signe", type=int, default=150)
     ap.add_argument("--epoques", type=int, default=0, help="defaut : 80 au-dela de 30 signes, sinon 40")
     ap.add_argument("--personnes-test", type=int, default=4)
+    ap.add_argument("--citizen", action="store_true", help="videos ASL Citizen extraites avec les deux mains")
     args = ap.parse_args()
+
+    if args.citizen:
+        from asl_citizen import OUT2
+        from src.preprocessing import OTHER_REST
+        data = {}
+        for d in sorted(p for p in OUT2.iterdir() if p.is_dir()) if OUT2.exists() else []:
+            for f in sorted(d.glob("*.npy")):
+                s26 = np.load(f)
+                seen = float(np.mean(np.abs(s26[:, 24, :2] - OTHER_REST).sum(1) > 1e-6))
+                data.setdefault(d.name, []).append(("test" if f.name.startswith("test__") else "train",
+                                                    s26[:, :24], s26, seen))
+        if not data:
+            sys.exit("rien dans data/asl_citizen_2mains : lancez d'abord asl_citizen.py --extraire --deux-mains")
+        two_handed = [s for s in data if np.median([x[3] for x in data[s]]) > 0.5]
+        print(f"{len(data)} signes, {sum(map(len, data.values()))} videos ; autre main visible plus de la moitie du temps "
+              f"pour {len(two_handed)} signes :")
+        print("  " + ", ".join(f"{s} {100 * np.median([x[3] for x in v]):.0f} %"
+                               for s, v in sorted(data.items(), key=lambda kv: -np.median([x[3] for x in kv[1]]))))
+        # peu de videos : on repete avec 3 tirages et on additionne, pour ne pas conclure sur du bruit
+        res, top3 = {}, {}
+        for g in range(3):
+            r, t3, _ = compare(data, epochs=args.epoques or 40, seed=g, test_p={"test"})
+            for name in r:
+                for k, (ok, tot) in r[name].items():
+                    a, b = res.setdefault(name, {}).get(k, (0, 0))
+                    res[name][k] = (a + ok, b + tot)
+                top3[name] = top3.get(name, 0) + t3[name] / 3
+        print("\nsigneurs de test ASL Citizen (jamais vus), 3 entrainements additionnes")
+        for name in res:
+            a, n = acc(res[name]); a2, n2 = acc(res[name], two_handed); a1, n1 = acc(res[name], set(data) - set(two_handed))
+            print(f"{name:10s} : bon signe {a:.1f} % (top 3 {top3[name]:.1f} %, n = {n}) | "
+                  f"signes a deux mains {a2:.1f} % (n = {n2}) | a une main {a1:.1f} % (n = {n1})")
+        d = {s: acc(res["deux mains"], [s])[0] - acc(res["une main"], [s])[0] for s in res["une main"]}
+        ch = sorted(d.items(), key=lambda kv: kv[1])
+        print("plus gros gains (points) : " + (", ".join(f"{s} {v:+.0f}" for s, v in ch[::-1][:10] if v > 0) or "aucun"))
+        print("plus grosses pertes      : " + (", ".join(f"{s} {v:+.0f}" for s, v in ch[:10] if v < 0) or "aucune"))
+        sys.exit()
 
     raw = pathlib.Path(args.raw).expanduser()
     df = pd.read_csv(raw / "train.csv")

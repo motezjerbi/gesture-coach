@@ -59,3 +59,18 @@ def test_autre_main(tmp_path):
     # poignet de l'autre main en (0.3, 0.8) ; epaules centrees en (0.5, 0.7), largeur 0.2
     assert np.allclose(oth[:3, :2], [(0.3 - 0.5) / 0.2, (0.8 - 0.7) / 0.2], atol=1e-5)   # images 0, 1, 3
     assert np.allclose(oth[3:, :2], [0.0, 1.5])                                          # images 4, 5 : absente
+
+
+def test_suivi_deux_mains():
+    from src.video import _track_two_hands
+    R, L = "right_hand", "left_hand"
+    dets = [[((0.5, 0.5), R)],                              # main principale seule
+            [((0.52, 0.5), L), ((0.1, 0.7), R)],            # etiquettes de MediaPipe inversees
+            [((0.53, 0.5), R), ((0.535, 0.5), R)],          # meme main vue deux fois
+            [((0.12, 0.7), L)],                             # seulement l'autre main
+            [((0.55, 0.5), R), ((0.1, 0.7), L)]]
+    lab = _track_two_hands(dets)
+    main = [lab[0][0], lab[1][0], lab[2][0], lab[4][0]]
+    assert len(set(main)) == 1 and main[0] == R             # toujours la meme etiquette, celle majoritaire
+    assert lab[1][1] == lab[3][0] == lab[4][1] == L
+    assert len(lab[2]) == 1                                 # doublon ignore
