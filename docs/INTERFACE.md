@@ -88,3 +88,16 @@ sur « Adapter la reconnaissance à mes vidéos ». Détails : [RECOGNITION.md](
 - La page ne s'ouvre pas : vérifier que le terminal affiche `Local URL: http://localhost:8501`.
 - « Épaules non détectées » : reculez pour que le haut du corps soit dans l'image ; sinon le
   coach juge seulement la forme de la main.
+
+## Confiance basse : on demande avant de juger (23 décembre)
+
+Premier essai de Lolo avec une vidéo de test ASL Citizen : boxing reconnu « creditcard » à 11 %,
+puis jugé « conforme » comme creditcard, ce qui est trompeur. Désormais, quand la confiance est
+sous le seuil, l'application ne juge rien tout de suite : elle propose les 3 signes les plus
+probables (ou un autre signe) et juge seulement celui que l'utilisateur choisit. Au-dessus du
+seuil, rien ne change (signe jugé directement, correction facultative).
+
+Le modèle est rechargé dès qu'un fichier de modèle change (plus besoin de relancer l'application
+après un entraînement) ; la barre de gauche dit s'il s'agit du modèle à une ou deux mains.
+`scripts/essai_videos_test.py` reconnaît les vidéos de test copiées par le même chemin que
+l'application, et les compare à la mesure (points déjà extraits du même signeur).

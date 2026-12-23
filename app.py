@@ -20,8 +20,15 @@ def get_coach(sign, use_loc, citizen="seul"):
 
 
 @st.cache_resource(show_spinner=False)
-def get_recognizer():
+def _recognizer(stamp):
     return al.load_recognizer()
+
+
+def get_recognizer():
+    """Recharge le modele des qu'un fichier de modele change (nouvel entrainement, adaptation),
+    sans avoir a relancer l'application."""
+    stamp = tuple(f.stat().st_mtime if f.exists() else 0 for f in (al.RECOGNIZER_FILE, al.PERSO_MODEL))
+    return _recognizer(stamp)
 
 
 def show_result(res, seq, pack):
@@ -84,7 +91,8 @@ if rec is None:
                        "`python scripts/train_recognizer.py` (~30 min pour 80 signes), puis rechargez la page.")
 else:
     perso_txt = f", adaptée à {rec.n_perso} de vos vidéos" if getattr(rec, "n_perso", 0) else ""
-    st.sidebar.success(f"Reconnaissance automatique prête ({len(rec.signs)} signes connus{perso_txt}).")
+    mains = "deux mains" if rec.n_points >= 26 else "une main"
+    st.sidebar.success(f"Reconnaissance automatique prête ({len(rec.signs)} signes connus, {mains}{perso_txt}).")
     perso = al.list_perso()
     n_saved = sum(map(len, perso.values()))
     if n_saved:
@@ -201,14 +209,21 @@ with tab2:
         autres = ", ".join(f"{s} ({100 * p:.0f} %)" for s, p in reco["top"][1:])
         if reco["sur"]:
             st.success(f"**{choice}** (confiance {100 * pbest:.0f} %). Ensuite : {autres}.")
+            with st.expander("Ce n'est pas le bon signe ? (facultatif)"):
+                fix = st.selectbox("Juger plutôt comme", ["(signe reconnu)"] + signs)
+                if fix != "(signe reconnu)":
+                    choice = fix
         else:
-            st.warning(f"**{choice}**, mais avec peu de confiance ({100 * pbest:.0f} % ; ensuite : {autres}). "
-                       "Le signe n'est peut-être pas parmi ceux appris, ou la vidéo est atypique : "
-                       "le jugement ci-dessous est à prendre avec prudence.")
-        with st.expander("Ce n'est pas le bon signe ? (facultatif)"):
-            fix = st.selectbox("Juger plutôt comme", ["(signe reconnu)"] + signs)
-            if fix != "(signe reconnu)":
-                choice = fix
+            # confiance trop basse : juger le premier signe pourrait afficher « conforme » pour un
+            # signe qui n'a pas ete fait. On demande donc quel signe juger avant tout jugement.
+            st.warning(f"Le coach hésite : **{choice}** seulement {100 * pbest:.0f} % (ensuite : {autres}). "
+                       "Le signe n'est peut-être pas parmi ceux appris, ou la vidéo est atypique. "
+                       "Dites-lui quel signe juger.")
+            options = [s for s, _ in reco["top"]] + ["Un autre signe…"]
+            pick = st.radio("Quel signe avez-vous fait ?", options, index=None, horizontal=True, key=f"pick_{up.file_id}")
+            if pick is None:
+                st.stop()
+            choice = pick if pick != "Un autre signe…" else st.selectbox("Signe", signs, key=f"pick_other_{up.file_id}")
         if choice not in signs:
             st.error(f"Pas de données pour « {choice} » dans data/processed : impossible de le juger.")
             st.stop()

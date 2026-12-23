@@ -4,6 +4,6 @@ pyarrow
 matplotlib
 pytest
 torch  # phase 3 (encodeur) ; version CPU : pip install torch --index-url https://download.pytorch.org/whl/cpu
-streamlit  # interface dans le navigateur (app.py)
+streamlit>=1.27  # interface dans le navigateur (app.py)
 mediapipe  # lecture des videos (main + epaules)
 opencv-python
