@@ -383,6 +383,15 @@ def recognize(rec, seq, top=3):
     return dict(top=[(s, float(p)) for s, p in best], sur=bool(sure), seuil=float(rec.threshold))
 
 
+TEST_PREFIX = "citizen_test__"     # videos copiees par asl_citizen.py --copier-test
+
+
+def is_test_video(name):
+    """Video d'un signeur de test ASL Citizen (copiee pour essayer l'application) : on ne la garde
+    jamais comme video perso (adaptation a un autre signeur, mesure faussee)."""
+    return pathlib.Path(str(name)).name.startswith(TEST_PREFIX)
+
+
 def video_id(seq):
     """Identifiant d'une video (empreinte de ses points) : la meme video garde le meme nom."""
     import hashlib

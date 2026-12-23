@@ -158,6 +158,29 @@ def extract(zip_path, signs, log=print, limit=None, add=0, two_hands=False):
                     f"reste ~{el / (i + 1) * (len(todo) - i - 1) / 60:.0f} min")
 
 
+def copy_test_videos(zip_path, signs, dest, per_sign=1, seed=0):
+    """Copie quelques videos de signeurs de TEST (jamais vus a l'entrainement) pour essayer
+    l'application : <dest>/citizen_test__<signe>__<signeur>.mp4. Reste sur le PC (licence :
+    pas de redistribution). Retourne la liste des fichiers copies."""
+    from src.app_logic import TEST_PREFIX
+    dest = pathlib.Path(dest).expanduser(); dest.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+    out = []
+    with zipfile.ZipFile(pathlib.Path(zip_path).expanduser()) as z:
+        rows = [r for r in match(read_splits(z), signs) if r["split"] == "test"]
+        for s in signs:
+            mine = [r for r in rows if r["sign"] == s]
+            for i in rng.permutation(len(mine))[:per_sign]:
+                r = mine[i]
+                member = find_member(z, r["video"])
+                if member is None:
+                    continue
+                f = dest / f"{TEST_PREFIX}{s}__{r['participant']}{pathlib.Path(member).suffix}"
+                f.write_bytes(z.read(member))
+                out.append(f)
+    return out
+
+
 def load(split=None, root=OUT):
     """{signe: [sequences]} des videos extraites, d'un decoupage ('train', 'val', 'test') ou de tous."""
     root = pathlib.Path(root)
@@ -206,6 +229,9 @@ if __name__ == "__main__":
     ap.add_argument("--tous", action="store_true",
                     help="avec --deux-mains : tous les signes deja extraits dans data/asl_citizen (reprend les videos deja faites)")
     ap.add_argument("--signes", default="", help="signes separes par des virgules (defaut avec --deux-mains : paires confondues)")
+    ap.add_argument("--copier-test", default="",
+                    help="signes separes par des virgules : copie une video de signeur de test par signe (--vers)")
+    ap.add_argument("--vers", default="/mnt/c/Users/user/Videos/gesture_coach_test")
     ap.add_argument("--mesurer", action="store_true")
     ap.add_argument("--modele", default="", help="avec --mesurer : un autre modele (ex. models/reconnaissance_198signes_equilibre.pt)")
     ap.add_argument("--decoupage", default="test", help="test, val, train ou tout")
@@ -236,6 +262,13 @@ if __name__ == "__main__":
         signs = sorted(p.name for p in OUT.iterdir() if p.is_dir())
     elif args.signes or (args.deux_mains and args.extraire):
         signs = [x.strip() for x in (args.signes or SIGNES_2MAINS).split(",") if x.strip()]
+    if args.copier_test:
+        names = [x.strip() for x in args.copier_test.split(",") if x.strip()]
+        files = copy_test_videos(args.zip, names, args.vers)
+        for f in files:
+            print(f"  {f}")
+        missing = set(names) - {f.name.split("__")[1] for f in files}
+        print(f"{len(files)} videos copiees dans {args.vers}" + (f" ; introuvables : {', '.join(sorted(missing))}" if missing else ""))
     if args.extraire:
         extract(args.zip, signs, limit=args.limite, add=args.ajouter, two_hands=args.deux_mains)
         st = [json.loads(l)["status"] for l in ((OUT2 if args.deux_mains else OUT) / "_faits.jsonl").read_text().splitlines()]

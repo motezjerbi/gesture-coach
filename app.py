@@ -224,7 +224,10 @@ with tab2:
     show_result(al.judge(pack["coach"], seq), seq, pack)
 
     # --- 3. votre retour : la video confirmee sert a adapter la reconnaissance ---
-    if seq_full.shape[1] >= 24:
+    if al.is_test_video(up.name):
+        st.caption("Vidéo d'un signeur de test ASL Citizen : elle n'est pas proposée à l'enregistrement "
+                   "(le coach s'adapterait à ce signeur, et la mesure sur les signeurs de test serait faussée).")
+    elif seq_full.shape[1] >= 24:
         st.subheader("3. Aider le coach à vous reconnaître")
         st.caption("Si vous confirmez le signe, la vidéo (seulement les points de la main, des épaules et "
                    "de la bouche) est gardée sur votre PC, dans data/perso. Ensuite, le bouton « Adapter la "

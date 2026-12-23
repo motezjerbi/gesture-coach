@@ -315,3 +315,12 @@ Gardé. Autre main cachée, le modèle à deux mains perd 4,5 points mais reste 
 Entraînement : 2 381 s (40 min). Confusions restantes : surtout les paires presque identiques
 (duck/goose, hear/ear/listen, brave/health, home/kiss, pretend/mouse) ; calltty→closet et
 zoomoff→closet sont nouvelles et à surveiller.
+
+## Essayer l'application sans se filmer
+
+`asl_citizen.py --copier-test boxing,alarm,...` copie une vidéo de signeur **de test** (jamais
+vu à l'entraînement) par signe dans `C:\Users\user\Videos\gesture_coach_test`, nommée
+`citizen_test__<signe>__<signeur>.mp4`. Les vidéos restent sur le PC (licence : pas de
+redistribution). L'application reconnaît ce préfixe et ne propose pas de les enregistrer comme
+vidéos perso : sinon l'adaptation apprendrait la façon de signer d'un autre que l'utilisateur,
+et ces signeurs de test entreraient dans l'entraînement (mesures faussées).
