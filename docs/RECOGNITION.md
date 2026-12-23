@@ -302,3 +302,16 @@ probable, signes à une main). Piste retenue : l'autre main est ajoutée pour to
   ne comble pas un trou de détection de la main qui signe (`_main_hand_rows`).
 - **Vidéos perso** : celles enregistrées avant (24 points) ne servent plus à l'adaptation ; il faut
   les ré-enregistrer depuis l'interface.
+
+Résultat chez Lolo (198 signes, 2 591 vidéos test, même extraction à deux mains pour les deux modèles) :
+
+| modèle | ensemble | top 3 | Kaggle + webcam (71) | webcam seuls (119) | autre main cachée |
+|---|---|---|---|---|---|
+| une main (`reconnaissance_198signes_equilibre.pt`) | 70,2 % | 82,1 % | 81,5 % | 62,7 % | (70,2 %) |
+| **deux mains** | **73,6 %** | **86,1 %** | **82,3 %** | **67,7 %** | 69,1 % (Kaggle + webcam 79,6 %) |
+
+Gardé. Autre main cachée, le modèle à deux mains perd 4,5 points mais reste à 1 point du modèle
+à une main : il s'appuie sur le geste de l'autre main sans s'effondrer quand elle n'est pas vue.
+Entraînement : 2 381 s (40 min). Confusions restantes : surtout les paires presque identiques
+(duck/goose, hear/ear/listen, brave/health, home/kiss, pretend/mouse) ; calltty→closet et
+zoomoff→closet sont nouvelles et à surveiller.

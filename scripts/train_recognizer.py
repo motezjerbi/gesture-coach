@@ -67,7 +67,7 @@ if args.citizen:
 if args.max_par_signe:
     pick = np.random.default_rng(0)
     data = {s: [v[i] for i in sorted(pick.permutation(len(v))[:args.max_par_signe])] for s, v in data.items()}
-print(f"{len(signs)} signes, {sum(map(len, data.values()))} gestes")
+print(f"{len(data)} signes ({len(signs)} Kaggle), {sum(map(len, data.values()))} gestes")
 # Plus il y a de signes, plus la confiance se repartit et plus il faut d'entrainement.
 # Mesures (docs/RECOGNITION.md) : 21 signes -> 40 epoques suffisent, seuil 0,4 ;
 # 80 signes -> la perte baissait encore a 40 epoques, et au seuil 0,4 31 % des bons signes
