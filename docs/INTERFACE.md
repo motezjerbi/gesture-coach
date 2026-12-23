@@ -99,5 +99,5 @@ seuil, rien ne change (signe jugé directement, correction facultative).
 
 Le modèle est rechargé dès qu'un fichier de modèle change (plus besoin de relancer l'application
 après un entraînement) ; la barre de gauche dit s'il s'agit du modèle à une ou deux mains.
-`scripts/essai_videos_test.py` reconnaît les vidéos de test copiées par le même chemin que
+`scripts/essai_videos_citizen.py` reconnaît les vidéos de test copiées par le même chemin que
 l'application, et les compare à la mesure (points déjà extraits du même signeur).

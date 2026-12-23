@@ -4,8 +4,8 @@ par la mesure (points deja extraits du meme signeur dans data/asl_citizen_2mains
 Si les deux donnent la meme chose, l'application traite les videos comme la mesure.
 
 Usage :
-  python scripts/essai_videos_test.py                       # dossier par defaut
-  python scripts/essai_videos_test.py --dossier /mnt/c/Users/user/Videos/gesture_coach_test
+  python scripts/essai_videos_citizen.py                       # dossier par defaut
+  python scripts/essai_videos_citizen.py --dossier /mnt/c/Users/user/Videos/gesture_coach_test
 """
 import argparse, pathlib, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
