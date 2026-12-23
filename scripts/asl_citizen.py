@@ -203,8 +203,11 @@ if __name__ == "__main__":
                     help="ajoute les N signes ASL Citizen les plus fournis qui ne sont pas chez nous")
     ap.add_argument("--deux-mains", action="store_true",
                     help="experience : extrait aussi l'autre main, pour quelques signes (--signes) -> data/asl_citizen_2mains")
+    ap.add_argument("--tous", action="store_true",
+                    help="avec --deux-mains : tous les signes deja extraits dans data/asl_citizen (reprend les videos deja faites)")
     ap.add_argument("--signes", default="", help="signes separes par des virgules (defaut avec --deux-mains : paires confondues)")
     ap.add_argument("--mesurer", action="store_true")
+    ap.add_argument("--modele", default="", help="avec --mesurer : un autre modele (ex. models/reconnaissance_198signes_equilibre.pt)")
     ap.add_argument("--decoupage", default="test", help="test, val, train ou tout")
     args = ap.parse_args()
     signs = list_signs()
@@ -228,7 +231,10 @@ if __name__ == "__main__":
         for w in args.chercher.split(","):
             hits = [g for g in glosses if w.strip().lower() in norm_gloss(g)]
             print(f"{w.strip():12s} -> {', '.join(hits[:15]) or '(rien)'}")
-    if args.signes or args.deux_mains:
+    kaggle_signs = list(signs)
+    if args.deux_mains and args.tous:
+        signs = sorted(p.name for p in OUT.iterdir() if p.is_dir())
+    elif args.signes or (args.deux_mains and args.extraire):
         signs = [x.strip() for x in (args.signes or SIGNES_2MAINS).split(",") if x.strip()]
     if args.extraire:
         extract(args.zip, signs, limit=args.limite, add=args.ajouter, two_hands=args.deux_mains)
@@ -236,21 +242,23 @@ if __name__ == "__main__":
         print({k: st.count(k) for k in sorted(set(st))})
     if args.mesurer:
         from src.app_logic import load_recognizer
-        rec = load_recognizer()
-        data = load(None if args.decoupage == "tout" else args.decoupage)
+        rec = load_recognizer(pathlib.Path(args.modele).expanduser() if args.modele else None)
+        print(f"modele : {len(rec.signs)} signes, {rec.n_points} points")
+        root = OUT2 if args.deux_mains else OUT
+        data = load(None if args.decoupage == "tout" else args.decoupage, root)
         if not data:
             sys.exit("rien d'extrait : lancez d'abord --extraire")
         a1, a3, n, per = measure(rec, data)
         print(f"ASL Citizen ({args.decoupage}) : bon signe {a1:.1f} %, dans le top 3 {a3:.1f} % (n = {n} videos)")
-        kag = set(signs)
+        kag = set(kaggle_signs)
         for name, keep in (("signes Kaggle + webcam", lambda k: k in kag), ("signes webcam seulement", lambda k: k not in kag)):
             sub = {k: v for k, v in per.items() if keep(k)}
             if sub:
                 ok = sum(a for a, _ in sub.values()); tot = sum(b for _, b in sub.values())
                 print(f"  {name} : {len(sub)} signes, bon signe {100 * ok / tot:.1f} % (n = {tot})")
         worst = sorted(per.items(), key=lambda kv: kv[1][0] / kv[1][1])[:10]
-        n_ref = {k: len(v) for k, v in load("train").items()}
-        for k, v in load("val").items():
+        n_ref = {k: len(v) for k, v in load("train", root).items()}
+        for k, v in load("val", root).items():
             n_ref[k] = n_ref.get(k, 0) + len(v)
         print("  selon le nombre de videos webcam d'entrainement du signe (train + val) :")
         for lo, hi in ((0, 15), (15, 20), (20, 30), (30, 999)):
@@ -262,3 +270,13 @@ if __name__ == "__main__":
         print("confusions les plus frequentes (vrai -> propose) : "
               + ", ".join(f"{a}->{b} {c}" for (a, b), c in conf))
         print("signes les moins bien reconnus : " + ", ".join(f"{s} {ok}/{t}" for s, (ok, t) in worst))
+        if rec.n_points >= 26:
+            # le modele s'appuie-t-il sur le GESTE de l'autre main, ou seulement sur sa presence ?
+            # meme mesure avec l'autre main cachee (position de repos, comme une video Kaggle)
+            from src.preprocessing import OTHER_REST
+            hid = {k: [np.concatenate([g[:, :24], np.tile(np.array([[*OTHER_REST, 0]] * 2, np.float32), (len(g), 1, 1))], 1)
+                       for g in v] for k, v in data.items()}
+            h1, h3, _, hper = measure(rec, hid)
+            hk = [v for k, v in hper.items() if k in kag]
+            print(f"autre main cachee : bon signe {h1:.1f} %, top 3 {h3:.1f} % ; signes Kaggle + webcam "
+                  f"{100 * sum(a for a, _ in hk) / max(1, sum(b for _, b in hk)):.1f} %")

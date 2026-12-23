@@ -274,3 +274,31 @@ en suivant les deux mains (`video_to_dataframe(num_hands=2)` : deux pistes suivi
 à l'autre, doublons ignorés, étiquette gauche/droite votée par piste, car MediaPipe se trompe
 souvent d'étiquette). Puis `experience_deux_mains.py --citizen` compare une main / deux mains
 sur les signeurs de test officiels, 3 entraînements additionnés pour limiter le bruit.
+
+Résultat chez Lolo (31 signes, 1 188 vidéos, signeurs de test, 3 entraînements additionnés) :
+
+| | ensemble | signes à deux mains (16) | signes à une main (15) | top 3 |
+|---|---|---|---|---|
+| une main | 77,1 % | 76,9 % | 77,4 % | 96,2 % |
+| deux mains | **82,5 %** | **84,7 %** | 79,6 % | 97,1 % |
+
+Gains : boxing +22, creditcard +19, pen +17, alarm +17. Pertes : up −11, penny −7 (bruit
+probable, signes à une main). Piste retenue : l'autre main est ajoutée pour tous les signes.
+
+## Deux mains pour tous les signes
+
+- **Données** : `build_signs.py --refaire` écrit `<signe>_other.npz` (mêmes séquences Kaggle
+  qu'avant) ; `asl_citizen.py --extraire --deux-mains --tous` extrait tous les signes déjà dans
+  `data/asl_citizen/` vers `data/asl_citizen_2mains/` (26 points), en reprenant les vidéos déjà faites.
+- **Entraînement** : `train_recognizer.py --citizen --equilibre 0.5 --deux-mains` (26 points).
+- **Piège Kaggle / webcam** : Kaggle ne montre presque jamais l'autre main, les vidéos webcam
+  souvent. Le modèle pourrait apprendre « autre main visible = vidéo webcam » au lieu du geste.
+  Parade : l'autre main est **cachée** (position de repos) dans 30 % des exemples d'entraînement
+  (`HIDE_OTHER`) ; le modèle doit donc aussi reconnaître sans elle. Mesure : `asl_citizen.py
+  --mesurer --deux-mains` donne aussi le résultat avec l'autre main cachée ; s'il s'effondre
+  sous le modèle à une main, le modèle dépend de la présence de l'autre main.
+- **Application** : si le modèle a 26 points, la vidéo est lue avec les deux mains suivies
+  (`video_to_dataframe(num_hands=2)`). Le juge (coach) reste sur la main principale ; l'autre main
+  ne comble pas un trou de détection de la main qui signe (`_main_hand_rows`).
+- **Vidéos perso** : celles enregistrées avant (24 points) ne servent plus à l'adaptation ; il faut
+  les ré-enregistrer depuis l'interface.

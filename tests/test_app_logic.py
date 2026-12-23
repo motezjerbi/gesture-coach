@@ -75,3 +75,30 @@ def test_signe_seulement_webcam(tmp_path, monkeypatch):
     pack = al.build_coach("apple")
     assert pack["source"] == "webcam" and pack["n_refs"] == 16 and pack["demo"] == {}
     assert al.judge(pack["coach"], list(data.values())[17])["statut"] in al.VERDICTS
+
+
+def test_autre_main_ne_comble_pas_un_trou(tmp_path):
+    import pandas as pd
+    rows = [dict(frame=f, type="right_hand", landmark_index=i, x=0.5, y=0.5, z=0.0)
+            for f in list(range(0, 40)) + list(range(80, 120)) for i in range(21)]
+    rows += [dict(frame=f, type="left_hand", landmark_index=i, x=0.2, y=0.6, z=0.0)
+             for f in range(0, 120) for i in range(21) if f % 3 == 0]        # autre main, vue par moments
+    pd.DataFrame(rows).to_parquet(tmp_path / "v.parquet")
+    kept, info = al.keep_main_segment(tmp_path / "v.parquet", 10)
+    assert kept is None and info == (40, 40, 79)
+
+
+def test_signe_kaggle_a_deux_mains(tmp_path, monkeypatch):
+    from src.preprocessing import OTHER_REST
+    rng = np.random.default_rng(0)
+    hand = {k: rng.normal(size=(10, 21, 3)).astype(np.float32) for k in ("a", "b")}
+    np.savez(tmp_path / "s.npz", **hand)
+    np.savez(tmp_path / "s_loc.npz", **{k: np.zeros((10, 2), np.float32) for k in hand})
+    np.savez(tmp_path / "s_face.npz", **{k: np.ones((10, 4), np.float32) for k in hand})
+    np.savez(tmp_path / "s_other.npz", a=np.full((10, 4), 0.3, np.float32))   # b : sans fichier
+    monkeypatch.setattr(al, "DATA", tmp_path)
+    assert al.list_signs() == ["s"] and al.has_two_hands("s")
+    d = al.load_sign_for_recognition("s", two_hands=True)
+    assert d["a"].shape == (10, 26, 3) and np.allclose(d["a"][:, 24:, :2], 0.3)
+    assert np.allclose(d["b"][:, 24, :2], OTHER_REST)
+    assert al.load_sign_for_recognition("s")["a"].shape == (10, 24, 3)

@@ -26,18 +26,19 @@ ap.add_argument("--reference", default="kaggle", choices=["kaggle", "citizen"],
 args = ap.parse_args()
 
 path = pathlib.Path(args.video).expanduser()
+rec = al.load_recognizer()
+if rec is None:
+    sys.exit("lancez d'abord scripts/train_recognizer.py")
+fmt = al.recognition_format(rec)
 if path.suffix.lower() != ".parquet":
     from src.video import video_to_dataframe
-    df, n, w = video_to_dataframe(path)
+    df, n, w = video_to_dataframe(path, num_hands=2 if fmt == "deux_mains" else 1)
     print(f"{n} images lues, main detectee sur {w}")
     path = pathlib.Path(tempfile.mkdtemp()) / "video.parquet"; df.to_parquet(path)
 kept, info = al.keep_main_segment(path, 10)
 if kept is None:
     sys.exit(f"main absente au milieu de la video : {info}")
-seq, has_loc = al.seq_from_parquet(kept, use_loc="visage")
-rec = al.load_recognizer()
-if rec is None:
-    sys.exit("lancez d'abord scripts/train_recognizer.py")
+seq, has_loc = al.seq_from_parquet(kept, use_loc=fmt)
 seq = seq[:, :rec.n_points]
 print(f"modele : {len(rec.signs)} signes, {rec.n_points} points, mouvement {'oui' if rec.motion else 'non'}")
 
@@ -49,13 +50,13 @@ def show(title, s):
 
 if args.reference == "citizen":
     sys.path.insert(0, str(ROOT / "scripts"))
-    from asl_citizen import load as load_citizen
-    natives = [v for v in load_citizen().get(args.signe, []) if len(v) >= 8]
+    from asl_citizen import load as load_citizen, OUT, OUT2
+    natives = [v for v in load_citizen(root=OUT2 if fmt == "deux_mains" else OUT).get(args.signe, []) if len(v) >= 8]
     if not natives:
         sys.exit(f"pas de video ASL Citizen pour {args.signe}")
     print(f"reference : {len(natives)} videos webcam ASL Citizen")
 else:
-    natives = [v for v in al.load_sign_for_recognition(args.signe).values() if len(v) >= 8]
+    natives = [v for v in al.load_sign_for_recognition(args.signe, two_hands=fmt == "deux_mains").values() if len(v) >= 8]
 natives = [v[:, :rec.n_points] for v in natives]
 # natif typique : celui dont les caracteristiques moyennes sont les plus proches de la mediane
 F = np.array([hand_features(trim(v)).mean(0) for v in natives])

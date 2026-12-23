@@ -94,3 +94,15 @@ def test_plusieurs_reseaux(tmp_path):
     rec2 = Recognizer.load(tmp_path / "m.pt")
     assert abs(rec2.proba(seq)["ouvert"] - p["ouvert"]) < 1e-5
     assert rec2.adapt({"ouvert": data["ouvert"][:2]}, data, epochs=1, log=None).signs == rec.signs
+
+
+def test_deux_mains_autre_main_cachee():
+    from src.recognizer import _augment
+    from src.preprocessing import OTHER_REST
+    rng = np.random.default_rng(0)
+    f = np.ones((20, 32), np.float32)
+    hidden = 0
+    for _ in range(200):
+        g = _augment(f, rng, 10)
+        hidden += np.allclose(g[:, -4:], np.array(OTHER_REST * 2), atol=0.5) and not np.allclose(g[:, -4:], 1, atol=0.5)
+    assert 30 < hidden < 100                     # environ 30 % des exemples

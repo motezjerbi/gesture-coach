@@ -28,31 +28,38 @@ ap.add_argument("--equilibre", type=float, default=0.0,
                 help="0 = chaque geste compte pareil, 1 = chaque signe compte pareil (0.5 = entre les deux)")
 ap.add_argument("--reseaux", type=int, default=1,
                 help="nombre de reseaux entraines dont on moyenne les avis (3 = plus fiable, 3 fois plus long)")
+ap.add_argument("--deux-mains", action="store_true",
+                help="ajoute l'autre main (26 points) : demande build_signs.py --refaire et asl_citizen.py --extraire --deux-mains --tous")
 ap.add_argument("--inconnus", type=int, default=4, help="signes retires pour tester le refus d'un signe inconnu")
 args = ap.parse_args()
 
 signs = [s for s in list_signs() if (ROOT / f"data/processed/{s}_loc.npz").exists()]
 no_face = [s for s in signs if not (ROOT / f"data/processed/{s}_face.npz").exists()]
 face = not no_face
-data = {s: list((load_sign_for_recognition(s) if face else load_sign(s)).values()) for s in signs}
+if args.deux_mains:
+    from src.app_logic import has_two_hands
+    miss = [s for s in signs if not has_two_hands(s)]
+    if miss or not face:
+        sys.exit(f"--deux-mains : {len(miss)} signes sans fichier _other.npz : relancez build_signs.py --refaire")
+data = {s: list((load_sign_for_recognition(s, two_hands=args.deux_mains) if face else load_sign(s)).values()) for s in signs}
 if not face:
     print(f"ATTENTION : pas de position par rapport au visage ({len(no_face)} signes sans fichier _face.npz).\n"
           "  Pour l'ajouter, relancez d'abord scripts/build_signs.py (voir docs/RECOGNITION.md).")
 if args.citizen:
     sys.path.insert(0, str(ROOT / "scripts"))
-    from asl_citizen import load as load_citizen
+    from asl_citizen import load as load_citizen, OUT, OUT2
     extra = {}
     for sp in ("train", "val"):
-        for k, v in load_citizen(sp).items():
+        for k, v in load_citizen(sp, OUT2 if args.deux_mains else OUT).items():
             extra.setdefault(k, []).extend(v)
     if not face:
         sys.exit("--citizen demande les fichiers *_face.npz (build_signs.py --refaire)")
-    n_new = 0
+    n_new, npt = 0, 26 if args.deux_mains else 24
     for k, v in extra.items():
         if k in data:
-            data[k] += [x[:, :24] for x in v] * args.citizen_poids
+            data[k] += [x[:, :npt] for x in v] * args.citizen_poids
         elif len(v) >= 15:                       # signe present seulement dans ASL Citizen (meme seuil que l'interface)
-            data[k] = [x[:, :24] for x in v] * args.citizen_poids
+            data[k] = [x[:, :npt] for x in v] * args.citizen_poids
             n_new += 1
     if n_new:
         print(f"+ {n_new} signes presents seulement dans ASL Citizen")

@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 from src.scorers import canonical
 from src.manifold import FingerManifoldScorer, COMPONENTS
 from src.reliability import ReliableCoach
-from src.preprocessing import with_location, load_hand_and_location
+from src.preprocessing import with_location, load_hand_and_location, OTHER_REST
 from src.compare import dtw
 from src.benchmark import away_sign
 from src import degradations as dg
@@ -52,7 +52,7 @@ def list_signs(citizen=False, min_videos=15):
     """Signes connus : ceux de data/processed (clips Kaggle) ; avec citizen=True, aussi ceux qui
     n'existent que dans ASL Citizen (data/asl_citizen), s'ils ont au moins `min_videos` videos
     de signeurs train/val (assez pour servir de modeles au juge)."""
-    out = {p.stem for p in DATA.glob("*.npz") if not p.stem.endswith(("_loc", "_face"))}
+    out = {p.stem for p in DATA.glob("*.npz") if not p.stem.endswith(("_loc", "_face", "_other"))}
     if citizen and CITIZEN.exists():
         for d in CITIZEN.iterdir():
             if d.is_dir() and d.name not in out:
@@ -72,21 +72,36 @@ def load_sign(sign, use_loc=True):
     return {k: canonical(v) for k, v in data.items()}
 
 
-def load_sign_for_recognition(sign):
+def load_sign_for_recognition(sign, two_hands=False):
     """Sequences (T, 24, 3) : main + poignet / epaules + pouce et index / bouche, si
-    data/processed/<signe>_face.npz existe (build_signs.py recent) ; sinon (T, 22, 3)."""
+    data/processed/<signe>_face.npz existe (build_signs.py recent) ; sinon (T, 22, 3).
+    two_hands : + poignet et index de l'autre main (T, 26, 3), depuis <signe>_other.npz."""
     face_file = DATA / f"{sign}_face.npz"
     data = load_sign(sign, True)
     if not face_file.exists():
         return data
     fc = np.load(face_file)
+    oth = np.load(DATA / f"{sign}_other.npz") if two_hands else None
     out = {}
     for k, v in data.items():
         f = np.nan_to_num(fc[k]) if k in fc else np.zeros((len(v), 4), np.float32)
-        extra = np.zeros((len(v), 2, 3), np.float32)
-        extra[:, :, :2] = f.reshape(len(v), 2, 2)
+        if two_hands:
+            o = oth[k] if k in oth else np.tile(np.array(OTHER_REST * 2, np.float32), (len(v), 1))
+            f = np.concatenate([f, o], 1)
+        k2 = f.shape[1] // 2
+        extra = np.zeros((len(v), k2, 3), np.float32)
+        extra[:, :, :2] = f.reshape(len(v), k2, 2)
         out[k] = np.concatenate([v, extra], 1)
     return out
+
+
+def has_two_hands(sign):
+    return (DATA / f"{sign}_other.npz").exists()
+
+
+def recognition_format(rec):
+    """Format des sequences attendu par la reconnaissance : 'deux_mains' (26 points) ou 'visage' (24)."""
+    return "deux_mains" if rec is not None and rec.n_points >= 26 else "visage"
 
 
 CITIZEN = ROOT / "data/asl_citizen"       # videos webcam ASL Citizen extraites (scripts/asl_citizen.py)
@@ -204,13 +219,23 @@ def detection_gaps(path):
     Retourne (plus long trou en images, debut du trou, fin du trou)."""
     import pandas as pd
     df = pd.read_parquet(path)
-    hands = df[df.type.isin(["left_hand", "right_hand"])].dropna(subset=["x"])
+    hands = _main_hand_rows(df)
     frames = np.sort(hands.frame.unique())
     if len(frames) < 2:
         return 0, None, None
     d = np.diff(frames)
     k = int(np.argmax(d))
     return int(d[k] - 1), int(frames[k] + 1), int(frames[k + 1] - 1)
+
+
+def _main_hand_rows(df):
+    """Lignes de la main principale (detectee).
+    Avec deux mains suivies (video_to_dataframe(num_hands=2)), seule la plus presente compte :
+    l'autre main ne doit pas combler un trou de la main qui signe."""
+    hands = df[df.type.isin(["left_hand", "right_hand"])].dropna(subset=["x"])
+    if hands.groupby("frame").type.nunique().max() > 1:
+        hands = hands[hands.type == hands.type.value_counts().idxmax()]
+    return hands
 
 
 def keep_main_segment(path, gap_thr, ratio=1 / 3):
@@ -221,7 +246,7 @@ def keep_main_segment(path, gap_thr, ratio=1 / 3):
     Retourne (chemin a utiliser, None) ou (None, (trou, debut, fin)) pour refuser."""
     import pandas as pd
     df = pd.read_parquet(path)
-    hands = df[df.type.isin(["left_hand", "right_hand"])].dropna(subset=["x"])
+    hands = _main_hand_rows(df)
     frames = np.sort(hands.frame.unique())
     if len(frames) < 2:
         return path, None
@@ -415,7 +440,7 @@ def adapt_recognizer(per_sign=40, epochs=10, log=print):
     natives = {}
     for s in base.signs:
         if (DATA / f"{s}.npz").exists():
-            v = list(load_sign_for_recognition(s).values())
+            v = list(load_sign_for_recognition(s, two_hands=base.n_points >= 26 and has_two_hands(s)).values())
             natives[s] = [v[i] for i in rng.permutation(len(v))[:per_sign]]
     rec = base.adapt(perso, natives, epochs=epochs, log=log)
     rec.save(PERSO_MODEL)

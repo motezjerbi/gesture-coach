@@ -145,7 +145,8 @@ def read_video(up):
             st.error("MediaPipe n'est pas installé : `pip install mediapipe opencv-python`")
             return None
         bar = st.progress(0.0, text="Détection de la main image par image…")
-        df, n, with_hand = video_to_dataframe(path, progress=lambda f: bar.progress(f))
+        two = al.recognition_format(rec) == "deux_mains"          # reconnaissance a deux mains : suivre l'autre main aussi
+        df, n, with_hand = video_to_dataframe(path, progress=lambda f: bar.progress(f), num_hands=2 if two else 1)
         bar.empty()
         st.session_state["lecture"] = f"{n} images lues, main détectée sur {with_hand}."
         if with_hand == 0:
@@ -185,7 +186,7 @@ with tab2:
                    f"ont été ignorées ; le signe est cherché dans les images {info[1] + 1} à {info[2] + 1}.")
 
     # --- 1. quel signe ? (reconnu automatiquement, aucun choix a faire) ---
-    seq_full, has_loc = al.seq_from_parquet(kept, use_loc="visage")
+    seq_full, has_loc = al.seq_from_parquet(kept, use_loc=al.recognition_format(rec))
     reco = al.recognize(rec, seq_full)
     st.subheader("1. Signe reconnu")
     if reco is None:

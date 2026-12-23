@@ -38,7 +38,7 @@ if __name__ == "__main__":
     else:
         est = []
         for p in sorted((ROOT / "data/processed").glob("*.npz")):
-            if p.stem.endswith(("_loc", "_face")):
+            if p.stem.endswith(("_loc", "_face", "_other")):
                 continue
             d = np.load(p)
             est += [estimate(d[k]) for k in list(d)[:60] if len(d[k]) >= 8]

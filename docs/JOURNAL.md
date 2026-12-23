@@ -177,3 +177,11 @@
 - Mesure chez Lolo (1 035 vidéos) : fausses fautes 11,2 % (juge Kaggle) → 2,8 % (juge webcam), détection égale ou meilleure sauf hésitation 100 → 94 %. Juge webcam retenu pour « Ma vidéo ».
 - Contrôle par aspect mesuré sur 1 035 vidéos : fausses fautes 2,8 → 1,2 % mais bons gestes signalés 22,2 → 25,0 %, détection moyenne 56,0 → 56,8 %. Non retenu (reste une option).
 
+
+## Deux mains (23 décembre)
+
+- Kaggle : l'autre main n'apparaît presque jamais (vidéos filmées au téléphone) : 65,4 → 65,7 %, rien à conclure.
+- ASL Citizen, 31 signes : 77,1 → 82,5 % (signes à deux mains 76,9 → 84,7 %). Retenu.
+- Extension à tous les signes : `_other.npz`, extraction `--deux-mains --tous`, `train_recognizer --deux-mains`,
+  autre main cachée dans 30 % des exemples (piège Kaggle / webcam), application à deux mains si le modèle a 26 points.
+- Juge sur les 119 signes webcam seuls : 2,7 % de fausses fautes, comme les autres signes.

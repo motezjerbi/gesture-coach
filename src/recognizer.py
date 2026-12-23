@@ -18,6 +18,7 @@ import torch.nn as nn
 
 from src.features import hand_features, active_span
 from src import degradations as dg
+from src.preprocessing import OTHER_REST
 
 T = 32
 # signes qui se font de la meme facon en ASL (deux mots, un seul geste) : la reconnaissance
@@ -85,6 +86,13 @@ def _from_rest(f, rng, n_loc):
     return np.concatenate(out).astype(f.dtype)
 
 
+# Deux mains (26 points : + poignet et index de l'autre main, les 4 dernieres colonnes) : les clips
+# Kaggle ne montrent presque jamais l'autre main, les videos webcam souvent. Pour que le modele
+# n'apprenne pas « autre main visible = video webcam » (et reste juste quand l'autre main n'est pas
+# detectee), on la cache (position de repos) dans 30 % des exemples d'entrainement.
+HIDE_OTHER = 0.3
+
+
 def _augment(f, rng, n_loc):
     """Augmentations appliquees directement aux caracteristiques (angles + emplacement), deja
     calculees une fois pour toutes : bien plus rapide que de refaire les angles a chaque epoque.
@@ -93,6 +101,7 @@ def _augment(f, rng, n_loc):
     - sinon vitesse 0,7-1,4 ;
     - camera penchee : les angles de la main n'en dependent pas, seuls les emplacements
       (les n_loc dernieres colonnes, par paires x, y) tournent ;
+    - autre main cachee (si suivie, voir HIDE_OTHER) ;
     - bruit de mesure ; debut et fin coupes de 0 a 15 %."""
     if rng.random() < 0.3:
         reps = [f if r % 2 == 0 else f[::-1] for r in range(int(rng.integers(1, 4)))]
@@ -107,6 +116,8 @@ def _augment(f, rng, n_loc):
         for j in range(f.shape[1] - n_loc, f.shape[1], 2):
             x, y = f[:, j].copy(), f[:, j + 1].copy()
             f[:, j], f[:, j + 1] = c * x - s_ * y, s_ * x + c * y
+    if n_loc >= 10 and rng.random() < HIDE_OTHER:
+        f[:, -4:] = OTHER_REST * 2          # autre main cachee (voir HIDE_OTHER)
     if rng.random() < 0.5:
         f += rng.normal(0, 0.03, f.shape).astype(f.dtype) * f.std(0, keepdims=True)
     n = len(f)
@@ -137,7 +148,8 @@ class Recognizer:
 
     @property
     def n_points(self):
-        """Nombre de points attendus : 22 (main + poignet) ou 24 (+ pouce et index / bouche)."""
+        """Nombre de points attendus : 22 (main + poignet), 24 (+ pouce et index / bouche) ou
+        26 (+ poignet et index de l'autre main)."""
         n = len(self.mu) - (2 if self.motion else 0) - N_HAND
         return 21 + n // 2
 

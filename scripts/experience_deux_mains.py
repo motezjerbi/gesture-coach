@@ -128,7 +128,7 @@ if __name__ == "__main__":
     files = {p.name: p for p in raw.rglob("*.parquet")}
     df["file"] = [files.get(pathlib.Path(p).name) for p in df.path]
     signs = sorted(p.stem for p in (ROOT / "data/processed").glob("*.npz")
-                   if not p.stem.endswith(("_loc", "_face")))
+                   if not p.stem.endswith(("_loc", "_face", "_other")))
     rows = df[df.file.notna() & df.sign.isin(signs)].groupby("sign").head(args.max_par_signe)
     t = time.time()
     print(f"lecture de {len(rows)} fichiers Kaggle ({rows.sign.nunique()} signes)...")
