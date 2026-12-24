@@ -361,3 +361,19 @@ Mesure v1 / v2 chez Lolo (87 signes à deux mains, 1 204 bons gestes de signeurs
 v2 gardée dans l'application : mieux partout, sans plus de fausses alertes. Limites : un petit
 déplacement (0,25 largeur d'épaules) reste peu détecté ; « immobile » a été compté sur les 87
 signes (le chemin des natifs dépasse partout 0,3, bougé de détection compris).
+
+## Faute impossible avec peu de références (corrigé le 24 décembre)
+
+Avec n références, la plus petite p-valeur conforme est 1/(n+1). Les signes jugés sur les
+signeurs webcam ont souvent 18 références : 1/19 = 0,053 > 0,05, donc « faute probable » était
+impossible pour un geste court (repéré par Lolo : la vidéo drink jugée comme « alarm » sortait
+« conforme »). Désormais : faute si p ≤ max(0,05 ; 1/(n+1)), c'est-à-dire si le geste est plus loin
+que tous les natifs ; la fausse faute reste ≤ 1/(n+1) (5,3 % avec 18 références). Même règle pour
+le juge de l'autre main. Les mesures de fausses fautes faites avant (2,7-2,8 %) sont à refaire.
+
+## Verdict d'ensemble (application)
+
+Affiché en premier quand le verdict de la main principale ne dit pas tout : le pire de la main
+principale et de l'autre main ; et si la reconnaissance est **sûre** d'un autre signe que celui
+jugé, au moins « incertain » avec la mention « le coach reconnaît plutôt X » (jamais « faute » sur
+ce seul motif : sûre, la reconnaissance se trompe encore environ 1 fois sur 10).

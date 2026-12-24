@@ -400,6 +400,28 @@ def build_other_hand(sign, splits=CITIZEN_REF_SPLITS):
     return j if j.active else None
 
 
+_RANK = {"conforme": 0, "incertain": 1, "faute": 2}
+
+
+def overall_verdict(main, other=None, recognized=None, chosen=None):
+    """Verdict d'ensemble affiche en premier : le pire de la main principale et de l'autre main ;
+    et si la reconnaissance est SURE d'un autre signe que celui juge, au moins « incertain »
+    (pas « faute » : quand elle est sure, la reconnaissance se trompe encore ~1 fois sur 10).
+    -> (statut, raisons)."""
+    st, why = main["statut"], []
+    if st == "abstention":
+        return st, why
+    if other is not None and other.get("statut") in ("incertain", "faute"):
+        if _RANK[other["statut"]] > _RANK[st]:
+            st = other["statut"]
+        why.append("autre main : " + (other["conseils"][0] if other.get("conseils") else "inhabituelle"))
+    if recognized and chosen and recognized != chosen:
+        if _RANK[st] < 1:
+            st = "incertain"
+        why.append(f"le coach reconnaît plutôt « {recognized} » : ce geste ressemble peu à « {chosen} »")
+    return st, why
+
+
 TEST_PREFIX = "citizen_test__"     # videos copiees par asl_citizen.py --copier-test
 
 

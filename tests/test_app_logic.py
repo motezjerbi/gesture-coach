@@ -102,3 +102,14 @@ def test_signe_kaggle_a_deux_mains(tmp_path, monkeypatch):
     assert d["a"].shape == (10, 26, 3) and np.allclose(d["a"][:, 24:, :2], 0.3)
     assert np.allclose(d["b"][:, 24, :2], OTHER_REST)
     assert al.load_sign_for_recognition("s")["a"].shape == (10, 24, 3)
+
+
+def test_verdict_d_ensemble():
+    ok = {"statut": "conforme"}
+    assert al.overall_verdict(ok) == ("conforme", [])
+    st, why = al.overall_verdict(ok, {"statut": "incertain", "conseils": ["autre main peu visible"]})
+    assert st == "incertain" and "autre main" in why[0]
+    st, why = al.overall_verdict(ok, None, "drink", "alarm")
+    assert st == "incertain" and "drink" in why[0]                 # jamais « faute » sur la seule reconnaissance
+    assert al.overall_verdict({"statut": "faute"}, None, "drink", "alarm")[0] == "faute"
+    assert al.overall_verdict({"statut": "abstention"}, {"statut": "faute"})[0] == "abstention"

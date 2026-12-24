@@ -161,7 +161,11 @@ class ReliableCoach:
                 # deux tests (ensemble du geste, pire aspect) : correction de Bonferroni
                 aspect = k if pa < p else None
                 p = min(1.0, 2 * min(p, pa))
-        if p <= self.alpha / 2:
+        # avec n references, la plus petite p-valeur possible est 1 / (n + 1) : avec 18 signeurs
+        # webcam (1/19 = 0,053), « faute » a 0,05 etait IMPOSSIBLE pour un geste court. Faute si
+        # le geste est plus loin que TOUS les natifs (fausse faute <= 1 / (n + 1), ici 5,3 %).
+        n_cal = len(self.cal_long) if spans and len(spans) > 1 else len(self.cal)
+        if p <= max(self.alpha / 2, 1.0 / (n_cal + 1) + 1e-9):
             statut = "faute"
         elif p <= 2 * self.alpha:
             statut = "incertain"

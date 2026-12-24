@@ -60,3 +60,17 @@ def test_controle_par_aspect():
     assert r["statut"] in ("conforme", "incertain", "faute") and 0 < r["p"] <= 1
     bad = dg.finger_flexion(good, 70, finger="index", sign=1)
     assert coach.judge(bad)["p"] <= r["p"]
+
+
+def test_faute_possible_avec_peu_de_references():
+    # 18 references : la plus petite p-valeur est 1/19 = 0,053 > 0,05 ; avant, « faute » etait
+    # impossible. Un geste plus loin que tous les natifs doit etre une faute.
+    from src.reliability import ReliableCoach
+    from src.manifold import FingerManifoldScorer
+    from src.synthetic import population
+    from src import app_logic as al
+    refs = population(18, rng=0)
+    coach = ReliableCoach(FingerManifoldScorer(), mode="court").fit(refs)
+    g = next(iter(refs.values()))
+    r = coach.judge(al.degrade(g, "flexion_index", 90, coach.scorer.refs))
+    assert abs(r["p"] - 1 / 19) < 1e-9 and r["statut"] == "faute"

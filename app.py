@@ -120,15 +120,19 @@ OTHER_TXT = {"conforme": ("success", "✅ Autre main : bien là et bien placée"
              "faute": ("error", "❌ Autre main : faute probable")}
 
 
-def show_other_hand(sign, kept):
-    """Verdict separe pour l'autre main (signes a deux mains seulement)."""
+def judge_other_hand(sign, kept):
+    """Verdict de l'autre main (signes a deux mains seulement), ou None."""
     j = get_other_hand(sign)
     if j is None:
-        return
+        return None
     seq2, ok = al.seq_from_parquet(kept, use_loc="deux_mains")
-    if not ok:
+    return j.judge(seq2) if ok else None
+
+
+def show_other_hand(res):
+    """Verdict separe pour l'autre main."""
+    if res is None:
         return
-    res = j.judge(seq2)
     level, title = OTHER_TXT[res["statut"]]
     getattr(st, level)(f"**{title}** (p = {res['p']:.2f})")
     for t in res["conseils"]:
@@ -263,9 +267,16 @@ with tab2:
     if pack["loc"] and not has_loc2:
         st.warning("Épaules non détectées : le coach juge seulement la forme de la main.")
         pack = coach_for(choice, False)
-    show_result(al.judge(pack["coach"], seq), seq, pack)
-    if al.recognition_format(rec) == "deux_mains":
-        show_other_hand(choice, kept)
+    res = al.judge(pack["coach"], seq)
+    other = judge_other_hand(choice, kept) if al.recognition_format(rec) == "deux_mains" else None
+    sure_other = reco["top"][0][0] if reco and reco["sur"] and reco["top"][0][0] != choice else None
+    overall, why = al.overall_verdict(res, other, sure_other, choice)
+    if why:                                   # le verdict de la main principale seul ne dit pas tout
+        title, level, _ = al.VERDICTS[overall]
+        getattr(st, level)(f"**Verdict d'ensemble : {title}**\n\n" + "\n".join(f"- {w[0].upper() + w[1:]}" for w in why))
+        st.caption("Détail ci-dessous : d'abord la main principale, puis l'autre main.")
+    show_result(res, seq, pack)
+    show_other_hand(other)
 
     # --- 3. votre retour : la video confirmee sert a adapter la reconnaissance ---
     if al.is_test_video(up.name):

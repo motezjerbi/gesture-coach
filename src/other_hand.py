@@ -165,7 +165,8 @@ class OtherHandJudge2:
         fam = {k: float(np.mean([conformal_p(v, np.delete(self.fam_cal[k], j)) for j in range(len(self.fam_cal[k]))]))
                for k, v in sc.items()}
         p = conformal_p(-min(fam.values()), -self.minp_cal)
-        statut = "faute" if p <= FAUTE else "incertain" if p <= INCERTAIN else "conforme"
+        floor = 1.0 / (len(self.minp_cal) + 1) + 1e-9         # plus petite p possible (voir reliability)
+        statut = "faute" if p <= max(FAUTE, floor) else "incertain" if p <= INCERTAIN else "conforme"
         return dict(statut=statut, p=p, familles=fam,
                     conseils=self._tips(vals, fam) if statut != "conforme" else [])
 
