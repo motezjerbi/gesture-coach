@@ -350,3 +350,14 @@ signes où les natifs bougent l'autre main.
 Application : verdict séparé « Autre main » sous le jugement principal (modèle à deux mains,
 signes à deux mains seulement, v2), avec la mention qu'il vérifie surtout la présence et la place
 de l'autre main, pas ses doigts ni un petit écart.
+
+Mesure v1 / v2 chez Lolo (87 signes à deux mains, 1 204 bons gestes de signeurs jamais vus) :
+
+| | faute | incertain | absente | déplacée 0,25 | déplacée 0,5 | immobile |
+|---|---|---|---|---|---|---|
+| v1 (écart global) | 1,4 % | 13,3 % | 63 % | 23 % | 41 % | 15 % |
+| **v2 (3 familles)** | **0,8 %** | 13,1 % | **66 %** | **31 %** | **47 %** | **63 %** |
+
+v2 gardée dans l'application : mieux partout, sans plus de fausses alertes. Limites : un petit
+déplacement (0,25 largeur d'épaules) reste peu détecté ; « immobile » a été compté sur les 87
+signes (le chemin des natifs dépasse partout 0,3, bougé de détection compris).
