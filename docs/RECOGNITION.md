@@ -377,3 +377,14 @@ brave/health, duck/goose, mouse/pretend). Le mélange de vidéos peut baisser le
 `--mesurer` affiche maintenant la part de vidéos sous le seuil (où l'application demande le
 signe) et la précision quand elle est sûre / quand elle hésite, à titre descriptif (le seuil
 n'est pas réglé sur les signeurs de test).
+
+Hésitations du modèle robuste (2 591 vidéos test, descriptif) :
+
+| seuil | vidéos où l'application demande le signe | bon signe quand sûre | quand elle hésite |
+|---|---|---|---|
+| 0,20 | 20,6 % | 86,4 % | 45,8 % |
+| **0,30 (gardé)** | 31,9 % | **89,3 %** | 54,0 % |
+
+Seuil 0,30 conservé : quand l'application affirme un signe, elle a raison 9 fois sur 10 ; quand
+elle hésite, la réponse n'est juste qu'une fois sur deux, et demander le signe évite un jugement
+sur le mauvais signe. Essai des 10 vidéos copiées : 8/10, 3 hésitations, 7/7 justes quand sûre.
