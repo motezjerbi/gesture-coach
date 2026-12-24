@@ -96,3 +96,88 @@ class OtherHandJudge:
         if mm > 0.3 and mv < 0.4 * mm:
             tips.append("autre main trop immobile : chez les natifs elle bouge pendant ce signe")
         return tips
+
+
+# ---------------------------------------------------------------------------------------------
+# Version 2 : trois familles jugees separement (mesure v1 chez Lolo : un seul ecart global sur 49
+# valeurs diluait les fautes ; absente detectee 63 %, deplacee 0,25 : 23 %, immobile : 15 %,
+# soit le niveau des fausses alertes).
+#   presence : part des images ou l'autre main est vue ;
+#   position : position moyenne de l'autre poignet (par rapport au poignet principal et aux epaules) ;
+#   mouvement : chemin parcouru par l'autre poignet (seulement si les natifs la bougent).
+# Chaque famille donne une p-valeur conforme ; le geste garde la plus petite, elle-meme comparee a
+# celle des references (chacune jugee sans elle) : la garantie de fausse alerte est conservee.
+# ---------------------------------------------------------------------------------------------
+MOVE_MIN = 0.3              # chemin median des natifs (largeurs d'epaules) pour juger le mouvement
+
+
+def family_values(seq):
+    s = _span(np.asarray(seq, np.float32))
+    seen = seen_mask(s)
+    if seen.sum() >= 2:
+        ow, dom = s[seen, 24, :2], s[seen, 21, :2]
+        pos = np.concatenate([(ow - dom).mean(0), ow.mean(0)])
+        path = float(np.linalg.norm(np.diff(ow, axis=0), axis=1).sum())
+    else:
+        pos = np.array([*(np.array(OTHER_REST) - s[:, 21, :2].mean(0)), *OTHER_REST], np.float32)
+        path = 0.0
+    return float(seen.mean()), pos.astype(np.float32), path
+
+
+class OtherHandJudge2:
+    def __init__(self, floor=0.05):
+        self.floor = floor
+
+    def fit(self, refs):
+        V = [family_values(r) for r in refs]
+        self.S = np.array([v[0] for v in V]); self.P = np.stack([v[1] for v in V]); self.M = np.array([v[2] for v in V])
+        self.seen = float(np.median(self.S))
+        self.active = self.seen > MIN_SEEN
+        self.moves = float(np.median(self.M)) > MOVE_MIN
+        n = len(V)
+        loo = [self._scores(i) for i in range(n)]               # scores de chaque ref, stats sans elle
+        self.fam_cal = {k: np.array([l[k] for l in loo]) for k in loo[0]}
+        self.minp_cal = np.array([min(conformal_p(loo[i][k], np.delete(self.fam_cal[k], i)) for k in loo[i])
+                                  for i in range(n)])
+        return self
+
+    def _stats(self, idx):
+        P = self.P[idx]
+        med = np.median(P, 0)
+        return med, np.maximum(1.4826 * np.median(np.abs(P - med), 0), self.floor)
+
+    def _scores(self, i=None, vals=None):
+        idx = np.arange(len(self.S)) if i is None else np.delete(np.arange(len(self.S)), i)
+        seen, pos, path = vals if vals is not None else (self.S[i], self.P[i], self.M[i])
+        med, mad = self._stats(idx)
+        out = {"presence": -seen, "position": float(np.sum(np.minimum(((pos - med) / mad) ** 2, 100)))}
+        if self.moves:
+            out["mouvement"] = -np.log(path + 0.02)
+        return out
+
+    def judge(self, seq):
+        if not self.active:
+            return dict(statut="non_jugee", p=None, conseils=[], familles={})
+        vals = family_values(seq)
+        sc = self._scores(vals=vals)
+        # meme resolution que les references (chacune comparee a n - 1 autres) : sinon un geste
+        # pourrait obtenir une p-valeur plus petite que toutes les leurs, par simple arrondi
+        fam = {k: float(np.mean([conformal_p(v, np.delete(self.fam_cal[k], j)) for j in range(len(self.fam_cal[k]))]))
+               for k, v in sc.items()}
+        p = conformal_p(-min(fam.values()), -self.minp_cal)
+        statut = "faute" if p <= FAUTE else "incertain" if p <= INCERTAIN else "conforme"
+        return dict(statut=statut, p=p, familles=fam,
+                    conseils=self._tips(vals, fam) if statut != "conforme" else [])
+
+    def _tips(self, vals, fam):
+        seen, pos, path = vals
+        k = min(fam, key=fam.get)
+        if k == "presence":
+            return [f"autre main peu visible ({100 * seen:.0f} % des images, natifs {100 * self.seen:.0f} %) : "
+                    "elle participe à ce signe"]
+        if k == "position":
+            d = pos[:2] - np.median(self.P[:, :2], 0)
+            where = ("plus basse" if d[1] > 0 else "plus haute") if abs(d[1]) >= abs(d[0]) else "trop écartée ou trop rapprochée"
+            return [f"autre main mal placée par rapport à la main principale ({where}, "
+                    f"écart {np.hypot(*d):.2f} largeur d'épaules)"]
+        return [f"autre main trop immobile (chemin {path:.2f}, natifs {np.median(self.M):.2f} largeur d'épaules)"]

@@ -321,7 +321,7 @@ signalées : index 54 %, majeur 46 %, rotation 45 %, hésitation 92 %, trop peti
 Même niveau que sur les signes Kaggle + webcam (faute 2,8 %) : le juge « seul » fonctionne aussi
 pour ces signes, sans réglage à part.
 
-## Juge de l'autre main (en mesure, pas encore dans l'application)
+## Juge de l'autre main
 
 `src/other_hand.py`. Données disponibles : poignet et bout de l'index de l'autre main (26 points,
 `data/asl_citizen_2mains`), pas sa forme complète. Le juge vérifie donc **où** est l'autre main
@@ -334,3 +334,19 @@ p ≤ 0,05, incertain si p ≤ 0,20. Verdict séparé de celui de la main princi
 Mesure : `scripts/evaluate_other_hand.py` (signeurs de test jamais vus) : fausses alertes sur les
 bons gestes, et détection de fautes ajoutées (autre main absente, déplacée de 0,25 et 0,5 largeur
 d'épaules, immobile). Sur données synthétiques : faute 5 %, incertain 25 % ; détection 86-100 %.
+
+Mesure v1 chez Lolo (87 signes à deux mains, 1 204 bons gestes de signeurs jamais vus) :
+faute 1,4 %, incertain 13,3 % ; détection : absente 63 %, déplacée 0,25 : 23 %, déplacée 0,5 : 41 %,
+immobile 15 %. Comme 14,7 % des bons gestes sont déjà signalés, « immobile » et « déplacée 0,25 »
+ne sont pas mieux détectés que par hasard : un seul écart global sur 49 valeurs dilue les fautes.
+
+**v2** (`OtherHandJudge2`) : trois familles jugées séparément (présence, position moyenne de
+l'autre poignet, chemin parcouru, ce dernier seulement si les natifs bougent l'autre main) ;
+la plus petite p-valeur est comparée à celle des références jugées sans elles (garantie
+conservée ; même résolution pour le geste et les références, sinon l'arrondi crée de fausses
+fautes). `evaluate_other_hand.py` compare v1 et v2 ; « immobile » n'est compté que pour les
+signes où les natifs bougent l'autre main.
+
+Application : verdict séparé « Autre main » sous le jugement principal (modèle à deux mains,
+signes à deux mains seulement, v2), avec la mention qu'il vérifie surtout la présence et la place
+de l'autre main, pas ses doigts ni un petit écart.

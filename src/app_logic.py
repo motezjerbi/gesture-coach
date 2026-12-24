@@ -383,6 +383,23 @@ def recognize(rec, seq, top=3):
     return dict(top=[(s, float(p)) for s, p in best], sur=bool(sure), seuil=float(rec.threshold))
 
 
+CITIZEN2 = ROOT / "data/asl_citizen_2mains"   # videos webcam extraites avec les deux mains (26 points)
+
+
+def build_other_hand(sign, splits=CITIZEN_REF_SPLITS):
+    """Juge de l'autre main pour un signe (docs/RELIABILITY.md), d'apres les signeurs webcam
+    train/val extraits avec les deux mains. None si pas assez de references ou si le signe se
+    fait a une main chez les natifs."""
+    from src.other_hand import OtherHandJudge2
+    d = CITIZEN2 / sign
+    refs = [np.load(f) for f in sorted(d.glob("*.npy")) if f.name.split("__")[0] in splits] if d.exists() else []
+    refs = [r for r in refs if r.shape[1] >= 26 and len(r) >= 6]
+    if len(refs) < 10:
+        return None
+    j = OtherHandJudge2().fit(refs)
+    return j if j.active else None
+
+
 TEST_PREFIX = "citizen_test__"     # videos copiees par asl_citizen.py --copier-test
 
 

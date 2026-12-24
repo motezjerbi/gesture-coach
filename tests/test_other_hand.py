@@ -26,3 +26,21 @@ def test_autre_main_jugee_seulement_pour_les_signes_a_deux_mains():
     assert j.judge(_seq(rng))["p"] > j.judge(bad)["p"]
     one = OtherHandJudge().fit([_seq(rng, two=False) for _ in range(20)])
     assert not one.active and one.judge(_seq(rng))["statut"] == "non_jugee"
+
+
+def test_version_familles(tmp_path, monkeypatch):
+    from src.other_hand import OtherHandJudge2
+    from src import app_logic as al
+    rng = np.random.default_rng(0)
+    refs = [_seq(rng) for _ in range(20)]
+    j = OtherHandJudge2().fit(refs)
+    bad = _seq(rng); bad[:, 24:26, :2] = OTHER_REST
+    res = j.judge(bad)
+    assert res["statut"] != "conforme" and "peu visible" in res["conseils"][0]
+    moved = _seq(rng); moved[:, 24:26, 1] += 0.6
+    assert "mal placée" in j.judge(moved)["conseils"][0]
+    d = tmp_path / "boxing"; d.mkdir()
+    for i, r in enumerate(refs):
+        np.save(d / f"train__P{i}__v{i}.npy", r)
+    monkeypatch.setattr(al, "CITIZEN2", tmp_path)
+    assert al.build_other_hand("boxing") is not None and al.build_other_hand("absent") is None

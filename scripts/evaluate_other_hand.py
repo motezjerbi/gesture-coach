@@ -7,6 +7,8 @@ temps chez les natifs) : references = signeurs train + val, tests = signeurs tes
       autre main absente (jamais vue), deplacee de 0,25 et 0,5 largeur d'epaules,
       immobile (figee a sa position moyenne).
 
+Compare v1 (un seul ecart global) et v2 (presence, position, mouvement jugés separement).
+
 Usage (quelques minutes, rien a extraire) :
   python scripts/evaluate_other_hand.py
 """
@@ -15,7 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 import numpy as np
 from src.preprocessing import OTHER_REST
-from src.other_hand import OtherHandJudge, seen_mask
+from src.other_hand import OtherHandJudge, OtherHandJudge2, seen_mask, family_values, MOVE_MIN
 
 
 def absent(s):
@@ -42,20 +44,25 @@ FAULTS = {"absente": lambda s, r: absent(s), "deplacee_0.25": shifted(0.25),
           "deplacee_0.5": shifted(0.5), "immobile": lambda s, r: frozen(s)}
 
 
-def evaluate(by_split, log=print):
-    """by_split : {signe: {'ref': [...], 'test': [...]}} -> (verdicts bons gestes, detection par faute, signes)."""
+def evaluate(by_split, log=print, judge=OtherHandJudge):
+    """by_split : {signe: {'ref': [...], 'test': [...]}} -> (verdicts bons gestes, detection par faute, signes).
+    « immobile » n'est compte que pour les signes ou les natifs bougent l'autre main (sinon une
+    autre main figee est justement le bon geste)."""
     rng = np.random.default_rng(0)
     good, det, used = [], {k: [] for k in FAULTS}, []
     for s, d in sorted(by_split.items()):
         if len(d["ref"]) < 10 or not d["test"]:
             continue
-        j = OtherHandJudge().fit(d["ref"])
+        j = judge().fit(d["ref"])
         if not j.active:
             continue
         used.append(s)
+        moves = np.median([family_values(r)[2] for r in d["ref"]]) > MOVE_MIN
         for g in d["test"]:
             good.append(j.judge(g)["statut"])
             for k, fn in FAULTS.items():
+                if k == "immobile" and not moves:
+                    continue
                 det[k].append(j.judge(fn(g, rng))["statut"] != "conforme")
     return good, det, used
 
@@ -70,10 +77,11 @@ if __name__ == "__main__":
                 data.setdefault(d.name, {"ref": [], "test": []})["test" if f.name.startswith("test__") else "ref"].append(s)
     if not data:
         sys.exit("rien dans data/asl_citizen_2mains : lancez d'abord asl_citizen.py --extraire --deux-mains --tous")
-    good, det, used = evaluate(data)
-    print(f"{len(used)} signes a deux mains (sur {len(data)}) : {', '.join(used)}")
-    n = len(good)
-    print(f"\nBONS GESTES (signeurs jamais vus, n = {n}) : faute {100 * good.count('faute') / n:.1f} %, "
-          f"incertain {100 * good.count('incertain') / n:.1f} %, conforme {100 * good.count('conforme') / n:.1f} %")
-    print("VRAIES FAUTES AJOUTEES : part signalee (faute ou incertain)")
-    print("  " + "   ".join(f"{k} {100 * np.mean(v):.0f} %" for k, v in det.items()))
+    for name, judge in (("v1 (ecart global)", OtherHandJudge), ("v2 (3 familles)", OtherHandJudge2)):
+        good, det, used = evaluate(data, judge=judge)
+        n = len(good)
+        print(f"\n=== {name} : {len(used)} signes a deux mains (sur {len(data)})")
+        print(f"BONS GESTES (signeurs jamais vus, n = {n}) : faute {100 * good.count('faute') / n:.1f} %, "
+              f"incertain {100 * good.count('incertain') / n:.1f} %, conforme {100 * good.count('conforme') / n:.1f} %")
+        print("VRAIES FAUTES AJOUTEES : part signalee (faute ou incertain)")
+        print("  " + "   ".join(f"{k} {100 * np.mean(v):.0f} % (n = {len(v)})" for k, v in det.items()))

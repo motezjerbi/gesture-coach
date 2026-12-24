@@ -110,6 +110,33 @@ st.title("🤟 Gesture Coach")
 tab2, tab1 = st.tabs(["🎥 Ma vidéo", "🧪 Tester avec un geste de natif"])
 
 
+@st.cache_resource(show_spinner=False)
+def get_other_hand(sign):
+    return al.build_other_hand(sign)
+
+
+OTHER_TXT = {"conforme": ("success", "✅ Autre main : bien là et bien placée"),
+             "incertain": ("warning", "🟡 Autre main : à vérifier"),
+             "faute": ("error", "❌ Autre main : faute probable")}
+
+
+def show_other_hand(sign, kept):
+    """Verdict separe pour l'autre main (signes a deux mains seulement)."""
+    j = get_other_hand(sign)
+    if j is None:
+        return
+    seq2, ok = al.seq_from_parquet(kept, use_loc="deux_mains")
+    if not ok:
+        return
+    res = j.judge(seq2)
+    level, title = OTHER_TXT[res["statut"]]
+    getattr(st, level)(f"**{title}** (p = {res['p']:.2f})")
+    for t in res["conseils"]:
+        st.write("• " + t[0].upper() + t[1:])
+    st.caption("Signe à deux mains : ce contrôle vérifie surtout que l'autre main est là et à la bonne place "
+               "par rapport à la main principale. Il ne juge pas ses doigts, et repère mal un petit écart.")
+
+
 def coach_for(sign, loc, citizen="seul"):
     with st.spinner(f"Construction du coach pour « {sign} » (une seule fois par signe, ~30 s)…"):
         return get_coach(sign, loc, citizen)
@@ -237,6 +264,8 @@ with tab2:
         st.warning("Épaules non détectées : le coach juge seulement la forme de la main.")
         pack = coach_for(choice, False)
     show_result(al.judge(pack["coach"], seq), seq, pack)
+    if al.recognition_format(rec) == "deux_mains":
+        show_other_hand(choice, kept)
 
     # --- 3. votre retour : la video confirmee sert a adapter la reconnaissance ---
     if al.is_test_video(up.name):
