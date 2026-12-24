@@ -324,3 +324,11 @@ vu à l'entraînement) par signe dans `C:\Users\user\Videos\gesture_coach_test`,
 redistribution). L'application reconnaît ce préfixe et ne propose pas de les enregistrer comme
 vidéos perso : sinon l'adaptation apprendrait la façon de signer d'un autre que l'utilisateur,
 et ces signeurs de test entreraient dans l'entraînement (mesures faussées).
+
+## Signes presque toujours ratés : diagnostic
+
+`scripts/diagnose_signes.py --signes gone,university,...` : pour chaque signe, les variantes
+ASL Citizen regroupées sous ce nom, les vidéos perdues à l'extraction, la précision sur ses propres
+vidéos d'entraînement (appris ou pas), ce que le modèle propose en test, le signe de la vidéo
+d'entraînement la plus proche (confusion « honnête » si c'est un autre signe), durée et part
+d'images avec l'autre main. But : trouver la cause avant tout nouvel entraînement.
