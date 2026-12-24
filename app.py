@@ -31,9 +31,16 @@ def get_recognizer():
     return _recognizer(stamp)
 
 
-def show_result(res, seq, pack):
-    st.subheader(res["titre"])
-    getattr(st, res["niveau"])(res["texte"])
+def show_result(res, seq, pack, partial=False):
+    """partial : un verdict d'ensemble est affiche au-dessus ; ce bloc ne juge que la main
+    principale, il ne doit pas sembler le contredire."""
+    if partial and res["statut"] != "abstention":
+        st.subheader("Main principale : " + res["titre"])
+        getattr(st, res["niveau"])(res["texte"].replace("Il ressemble", "Sa forme et son trajet ressemblent")
+                                   + " Ce n'est qu'une partie du verdict : voir le verdict d'ensemble au-dessus.")
+    else:
+        st.subheader(res["titre"])
+        getattr(st, res["niveau"])(res["texte"])
     if res["statut"] == "abstention":
         for r in res["raisons"]:
             st.write("• " + r)
@@ -275,7 +282,7 @@ with tab2:
         title, level, _ = al.VERDICTS[overall]
         getattr(st, level)(f"**Verdict d'ensemble : {title}**\n\n" + "\n".join(f"- {w[0].upper() + w[1:]}" for w in why))
         st.caption("Détail ci-dessous : d'abord la main principale, puis l'autre main.")
-    show_result(res, seq, pack)
+    show_result(res, seq, pack, partial=bool(why))
     show_other_hand(other)
 
     # --- 3. votre retour : la video confirmee sert a adapter la reconnaissance ---
