@@ -362,3 +362,18 @@ Le modèle retient les signeurs d'entraînement. Deux ajouts à l'entraînement,
 Sur 21 signes Kaggle (découpage au hasard, pas par signeur) : 88,1 → 87,2 %, neutre. La vraie
 mesure est sur les signeurs de test ASL Citizen, à comparer au modèle à deux mains : 73,6 %
 (anciens 82,3 %, nouveaux 67,7 %, top 3 86,1 %).
+
+Résultat chez Lolo (mêmes 2 591 vidéos test) :
+
+| modèle | ensemble | top 3 | Kaggle + webcam | webcam seuls | autre main cachée |
+|---|---|---|---|---|---|
+| deux mains | 73,6 % | 86,1 % | 82,3 % | 67,7 % | 69,1 % |
+| **deux mains + `--robuste`** | **78,0 %** | **90,3 %** | 81,8 % | **75,5 %** | 72,1 % |
+
+Gardé (`models/reconnaissance_198signes_robuste.pt`). Les nouveaux signes gagnent 7,8 points,
+les anciens restent stables (−0,5). Signes difficiles : university 1 → 5/14,
+zoomoff 2 → 4/13, pretend 2 → 3/11. Restent surtout les paires presque identiques (kiss/home,
+brave/health, duck/goose, mouse/pretend). Le mélange de vidéos peut baisser les confiances :
+`--mesurer` affiche maintenant la part de vidéos sous le seuil (où l'application demande le
+signe) et la précision quand elle est sûre / quand elle hésite, à titre descriptif (le seuil
+n'est pas réglé sur les signeurs de test).

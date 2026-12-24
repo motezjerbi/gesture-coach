@@ -199,6 +199,7 @@ def measure(rec, data, log=print, predict=None):
     from src.recognizer import SYNONYMS
     per, t1, t3, n = {}, 0, 0, 0
     measure.confusions = {}
+    measure.conf = []                       # (proba du 1er signe, bon signe ?) : hesitations de l'application
     for s, seqs in data.items():
         target = SYNONYMS.get(s, s) if SYNONYMS.get(s, s) in rec.signs else s
         if target not in rec.signs:
@@ -207,6 +208,7 @@ def measure(rec, data, log=print, predict=None):
         for g in seqs:
             pred, _ = (predict or rec.predict)(g)
             names = [p for p, _ in pred]
+            measure.conf.append((pred[0][1], names[0] == target))
             n += 1; ok += names[0] == target; t1 += names[0] == target; t3 += target in names
             if names[0] != target:
                 measure.confusions[(s, names[0])] = measure.confusions.get((s, names[0]), 0) + 1
@@ -305,6 +307,13 @@ if __name__ == "__main__":
         print("confusions les plus frequentes (vrai -> propose) : "
               + ", ".join(f"{a}->{b} {c}" for (a, b), c in conf))
         print("signes les moins bien reconnus : " + ", ".join(f"{s} {ok}/{t}" for s, (ok, t) in worst))
+        c = np.array(measure.conf)
+        if len(c):
+            for th in sorted({0.2, round(rec.threshold, 2)}):
+                low = c[:, 0] < th
+                print(f"confiance sous {th:.2f}{' (seuil actuel)' if abs(th - rec.threshold) < 1e-6 else ''} : "
+                      f"{100 * low.mean():.1f} % des videos (l'application demande le signe) ; bon signe quand sur "
+                      f"{100 * c[~low, 1].mean():.1f} %, quand elle hesite {100 * c[low, 1].mean() if low.any() else 0:.1f} %")
         if args.voisins:
             from src.neighbors import NeighborVote
             tr = load("train", root)
