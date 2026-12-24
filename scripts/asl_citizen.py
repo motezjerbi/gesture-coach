@@ -194,7 +194,7 @@ def load(split=None, root=OUT):
     return out
 
 
-def measure(rec, data, log=print):
+def measure(rec, data, log=print, predict=None):
     """Precision de la reconnaissance sur {signe: [sequences]} -> (top1, top3, n, par signe)."""
     from src.recognizer import SYNONYMS
     per, t1, t3, n = {}, 0, 0, 0
@@ -205,7 +205,7 @@ def measure(rec, data, log=print):
             continue
         ok = 0
         for g in seqs:
-            pred, _ = rec.predict(g)
+            pred, _ = (predict or rec.predict)(g)
             names = [p for p, _ in pred]
             n += 1; ok += names[0] == target; t1 += names[0] == target; t3 += target in names
             if names[0] != target:
@@ -233,6 +233,8 @@ if __name__ == "__main__":
                     help="signes separes par des virgules : copie une video de signeur de test par signe (--vers)")
     ap.add_argument("--vers", default="/mnt/c/Users/user/Videos/gesture_coach_test")
     ap.add_argument("--mesurer", action="store_true")
+    ap.add_argument("--voisins", type=float, default=0.0,
+                    help="avec --mesurer : compare aussi le modele + vote des plus proches videos d'entrainement (poids, ex. 0.3)")
     ap.add_argument("--modele", default="", help="avec --mesurer : un autre modele (ex. models/reconnaissance_198signes_equilibre.pt)")
     ap.add_argument("--decoupage", default="test", help="test, val, train ou tout")
     args = ap.parse_args()
@@ -303,6 +305,21 @@ if __name__ == "__main__":
         print("confusions les plus frequentes (vrai -> propose) : "
               + ", ".join(f"{a}->{b} {c}" for (a, b), c in conf))
         print("signes les moins bien reconnus : " + ", ".join(f"{s} {ok}/{t}" for s, (ok, t) in worst))
+        if args.voisins:
+            from src.neighbors import NeighborVote
+            tr = load("train", root)
+            for k, v in load("val", root).items():
+                tr.setdefault(k, []).extend(v)
+            nv = NeighborVote(rec, tr)
+            for w in (args.voisins,):
+                b1, b3, _, bper = measure(rec, data, predict=lambda g: nv.predict(g, w))
+                parts = []
+                for name, keep in (("Kaggle + webcam", lambda k: k in kag), ("webcam seuls", lambda k: k not in kag)):
+                    sub = [v for k, v in bper.items() if keep(k)]
+                    parts.append(f"{name} {100 * sum(a for a, _ in sub) / max(1, sum(b for _, b in sub)):.1f} %")
+                print(f"+ vote des voisins (poids {w}) : bon signe {b1:.1f} %, top 3 {b3:.1f} % ; " + ", ".join(parts))
+                hard = ["gone", "university", "videophone", "zoomoff", "pretend", "sink"]
+                print("  signes difficiles : " + ", ".join(f"{k} {bper[k][0]}/{bper[k][1]} (avant {per[k][0]})" for k in hard if k in bper))
         if rec.n_points >= 26:
             # le modele s'appuie-t-il sur le GESTE de l'autre main, ou seulement sur sa presence ?
             # meme mesure avec l'autre main cachee (position de repos, comme une video Kaggle)

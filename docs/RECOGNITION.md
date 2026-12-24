@@ -332,3 +332,16 @@ ASL Citizen regroupées sous ce nom, les vidéos perdues à l'extraction, la pr�
 vidéos d'entraînement (appris ou pas), ce que le modèle propose en test, le signe de la vidéo
 d'entraînement la plus proche (confusion « honnête » si c'est un autre signe), durée et part
 d'images avec l'autre main. But : trouver la cause avant tout nouvel entraînement.
+
+Résultat chez Lolo (gone, university, videophone, zoomoff, pretend, sink) : l'extraction n'est
+pas en cause (au plus 1 vidéo perdue par signe), et chaque signe est **appris presque
+parfaitement** sur ses vidéos d'entraînement (17/18 à 21/21) mais raté chez les signeurs de test
+(0/11 à 2/14) : le modèle retient les ~18 signeurs d'entraînement au lieu du geste. Confusions
+nettes : zoomoff → closet (6/13), pretend → mouse (7/11). La vidéo d'entraînement la plus proche
+est plus souvent du bon signe que le modèle pour university (7/14 contre 1/14), gone, pretend et
+sink, pas pour videophone (1/14).
+
+Piste sans réentraînement : `src/neighbors.py`, vote des plus proches vidéos d'entraînement
+mélangé au modèle (poids 0,3 fixé d'avance, température fixée sans les étiquettes). Comme ces six
+signes ont été choisis parce qu'ils échouent, le gain doit se voir sur **tous** les signes :
+`asl_citizen.py --mesurer --deux-mains --voisins 0.3`.
