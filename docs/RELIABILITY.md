@@ -320,3 +320,17 @@ jamais vus : faute 2,7 %, incertain 18,5 %, conforme 77,2 %, pas de note 1,5 %. 
 signalées : index 54 %, majeur 46 %, rotation 45 %, hésitation 92 %, trop petit 35 %.
 Même niveau que sur les signes Kaggle + webcam (faute 2,8 %) : le juge « seul » fonctionne aussi
 pour ces signes, sans réglage à part.
+
+## Juge de l'autre main (en mesure, pas encore dans l'application)
+
+`src/other_hand.py`. Données disponibles : poignet et bout de l'index de l'autre main (26 points,
+`data/asl_citizen_2mains`), pas sa forme complète. Le juge vérifie donc **où** est l'autre main
+par rapport à la main principale et aux épaules, **comment** elle bouge, et si elle est vue ; pas
+ses doigts (il faudrait réextraire les vidéos avec les 21 points de l'autre main).
+Actif seulement pour les signes où l'autre main est vue plus de la moitié du temps chez les
+natifs. Même règle que le coach : p-valeur conforme (références jugées sans elles), faute si
+p ≤ 0,05, incertain si p ≤ 0,20. Verdict séparé de celui de la main principale.
+
+Mesure : `scripts/evaluate_other_hand.py` (signeurs de test jamais vus) : fausses alertes sur les
+bons gestes, et détection de fautes ajoutées (autre main absente, déplacée de 0,25 et 0,5 largeur
+d'épaules, immobile). Sur données synthétiques : faute 5 %, incertain 25 % ; détection 86-100 %.

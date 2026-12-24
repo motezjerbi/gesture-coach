@@ -29,7 +29,9 @@ from src.video import video_to_dataframe
 fmt_top = lambda r: ", ".join(f"{s} {100 * p:.0f} %" for s, p in r["top"])
 ok_app = n = 0
 for f in sorted(pathlib.Path(args.dossier).expanduser().glob(f"{al.TEST_PREFIX}*")):
-    _, sign, who = f.stem.split("__")[:3]
+    parts = f.stem.split("__")
+    sign, who = parts[1], parts[2]
+    vid = parts[3] if len(parts) > 3 else "*"       # anciennes copies : sans nom de video
     df, nf, wh = video_to_dataframe(f, num_hands=2 if fmt == "deux_mains" else 1)
     pq = pathlib.Path(tempfile.mkdtemp()) / "v.parquet"; df.to_parquet(pq)
     kept, _ = al.keep_main_segment(pq, 10)
@@ -42,8 +44,10 @@ for f in sorted(pathlib.Path(args.dossier).expanduser().glob(f"{al.TEST_PREFIX}*
         line += "epaules absentes" if r is None else fmt_top(r) + ("" if r["sur"] else "  [peu sur]")
         if r is not None:
             n += 1; ok_app += r["top"][0][0] == sign
-    stored = sorted((root / sign).glob(f"test__{who}__*.npy")) if (root / sign).exists() else []
-    if stored:
+    stored = sorted((root / sign).glob(f"test__{who}__{vid}.npy")) if (root / sign).exists() else []
+    if len(stored) > 1:
+        line += f" | mesure : {len(stored)} videos de ce signeur, laquelle ? (recopiez avec --copier-test)"
+    elif stored:
         line += " | mesure : " + fmt_top(al.recognize(rec, np.load(stored[0])))
     print(line)
 print(f"\napplication : {ok_app}/{n} bons signes")

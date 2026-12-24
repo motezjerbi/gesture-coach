@@ -175,7 +175,7 @@ def copy_test_videos(zip_path, signs, dest, per_sign=1, seed=0):
                 member = find_member(z, r["video"])
                 if member is None:
                     continue
-                f = dest / f"{TEST_PREFIX}{s}__{r['participant']}{pathlib.Path(member).suffix}"
+                f = dest / f"{TEST_PREFIX}{s}__{r['participant']}__{pathlib.Path(member).stem}{pathlib.Path(member).suffix}"
                 f.write_bytes(z.read(member))
                 out.append(f)
     return out

@@ -35,5 +35,5 @@ def test_copie_videos_de_test(tmp_path):
         w.writestr("ASL/splits/test.csv", "Participant ID,Video file,Gloss,ASL-LEX Code\nP9,3.mp4,DRINK1,c\n")
         w.writestr("ASL/videos/1.mp4", b"train"); w.writestr("ASL/videos/3.mp4", b"test")
     files = ac.copy_test_videos(z, ["drink", "bye"], tmp_path / "out")
-    assert [f.name for f in files] == ["citizen_test__drink__P9.mp4"] and files[0].read_bytes() == b"test"
+    assert [f.name for f in files] == ["citizen_test__drink__P9__3.mp4"] and files[0].read_bytes() == b"test"
     assert al.is_test_video(files[0]) and not al.is_test_video("drink.mp4")
