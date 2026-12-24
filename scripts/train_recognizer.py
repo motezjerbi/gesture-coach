@@ -28,6 +28,8 @@ ap.add_argument("--equilibre", type=float, default=0.0,
                 help="0 = chaque geste compte pareil, 1 = chaque signe compte pareil (0.5 = entre les deux)")
 ap.add_argument("--reseaux", type=int, default=1,
                 help="nombre de reseaux entraines dont on moyenne les avis (3 = plus fiable, 3 fois plus long)")
+ap.add_argument("--robuste", action="store_true",
+                help="plus robuste aux differences entre signeurs (decalages propres a un signeur, melange de videos du meme signe)")
 ap.add_argument("--deux-mains", action="store_true",
                 help="ajoute l'autre main (26 points) : demande build_signs.py --refaire et asl_citizen.py --extraire --deux-mains --tous")
 ap.add_argument("--inconnus", type=int, default=4, help="signes retires pour tester le refus d'un signe inconnu")
@@ -87,7 +89,7 @@ if args.eval:
     unknown = list(rng.choice([s for s in signs if s not in syn], args.inconnus, replace=False))
     t = time.time()
     rec = Recognizer.train({s: v for s, v in train.items() if s not in unknown}, epochs=args.epochs, width=args.largeur, motion=not args.sans_mouvement, log=None,
-                          balance=args.equilibre, members=args.reseaux)
+                          balance=args.equilibre, members=args.reseaux, robust=args.robuste)
     print(f"entraine en {time.time() - t:.0f} s (sans {', '.join(unknown)})")
     known = [s for s in signs if s not in unknown]
 
@@ -114,7 +116,7 @@ if args.eval:
 
 t = time.time()
 rec = Recognizer.train(data, epochs=args.epochs, width=args.largeur, motion=not args.sans_mouvement,
-                       balance=args.equilibre, members=args.reseaux)
+                       balance=args.equilibre, members=args.reseaux, robust=args.robuste)
 rec.threshold = args.seuil
 out = ROOT / "models/reconnaissance.pt"; out.parent.mkdir(exist_ok=True)
 rec.save(out)

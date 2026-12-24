@@ -345,3 +345,20 @@ Piste sans réentraînement : `src/neighbors.py`, vote des plus proches vidéos 
 mélangé au modèle (poids 0,3 fixé d'avance, température fixée sans les étiquettes). Comme ces six
 signes ont été choisis parce qu'ils échouent, le gain doit se voir sur **tous** les signes :
 `asl_citizen.py --mesurer --deux-mains --voisins 0.3`.
+
+Résultat du vote chez Lolo : 73,6 → 73,7 %, aucun changement sur les six signes : bruit, non activé.
+
+## Entraînement robuste aux signeurs (`--robuste`)
+
+Le modèle retient les signeurs d'entraînement. Deux ajouts à l'entraînement, réglés d'avance
+(pas sur les signeurs de test) :
+- **décalage « signeur »** (`_style`, une vidéo sur deux) : à chaque caractéristique, un décalage
+  constant sur toute la vidéo, d'une demi-variation naturelle entre vidéos d'un même signe
+  (`STYLE = 0.5`), et une amplitude des emplacements de 0,85 à 1,15. Le bruit image par image
+  existant n'imitait pas ces différences durables (doigts un peu plus pliés, main plus haute) ;
+- **mélange de deux vidéos du même signe** (`MIX_SAME = 30 %`), mises à la même durée : un
+  signeur « intermédiaire » de plus. L'autre main n'est ni décalée ni mélangée (position de
+  repos gardée exacte).
+Sur 21 signes Kaggle (découpage au hasard, pas par signeur) : 88,1 → 87,2 %, neutre. La vraie
+mesure est sur les signeurs de test ASL Citizen, à comparer au modèle à deux mains : 73,6 %
+(anciens 82,3 %, nouveaux 67,7 %, top 3 86,1 %).

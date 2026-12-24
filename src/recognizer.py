@@ -93,7 +93,26 @@ def _from_rest(f, rng, n_loc):
 HIDE_OTHER = 0.3
 
 
-def _augment(f, rng, n_loc):
+def _style(f, rng, n_loc, sd):
+    """« Autre signeur » : decalages CONSTANTS sur toute la video (le bruit image par image ne
+    les imite pas). Diagnostic chez Lolo : des signes appris a 100 % sur leurs ~18 signeurs
+    d'entrainement et rates chez les signeurs de test ; chaque personne a sa facon (doigts un peu
+    plus ou moins plies, main un peu plus haute, gestes plus amples).
+    sd : ecart-type, entre videos d'un MEME signe, de la moyenne de chaque caracteristique
+    (donnees d'entrainement, moyenne sur les signes) ; le decalage tire en vaut STYLE."""
+    f = f.copy()
+    f += (rng.normal(0, 1, f.shape[1]) * STYLE * sd).astype(f.dtype)        # flexions, position propres au signeur
+    if n_loc:
+        end = f.shape[1] - (4 if n_loc >= 10 else 0)                         # autre main exclue (repos exact)
+        f[:, end - (n_loc - (4 if n_loc >= 10 else 0)):end] *= np.float32(rng.uniform(0.85, 1.15))   # amplitude, taille du corps
+    return f
+
+
+STYLE = 0.5                 # decalage « signeur » : moitie de la variation naturelle entre videos
+MIX_SAME = 0.3              # part des exemples melanges avec une autre video du meme signe
+
+
+def _augment(f, rng, n_loc, style=None):
     """Augmentations appliquees directement aux caracteristiques (angles + emplacement), deja
     calculees une fois pour toutes : bien plus rapide que de refaire les angles a chaque epoque.
     - format video perso (30 %) : geste fait 1 a 3 fois (aller, retour...) et ralenti, comme
@@ -109,6 +128,8 @@ def _augment(f, rng, n_loc):
     else:
         f = dg._resample(f, len(f) / float(rng.uniform(0.7, 1.4)))
     f = f.copy()
+    if style is not None and rng.random() < 0.5:
+        f = _style(f, rng, n_loc, style)
     if n_loc and rng.random() < 0.4:
         f = _from_rest(f, rng, n_loc)
     if n_loc and rng.random() < 0.5:
@@ -188,13 +209,16 @@ class Recognizer:
     threshold = 0.4
 
     @classmethod
-    def train(cls, data, epochs=25, seed=0, log=print, width=1.0, motion=True, balance=0.0, members=1):
+    def train(cls, data, epochs=25, seed=0, log=print, width=1.0, motion=True, balance=0.0, members=1,
+              robust=False):
         """data : {signe: [sequences (T, 22 ou 24, 3)]}. Retourne un Recognizer entraine.
         motion : ajoute la direction et la vitesse du poignet (si l'emplacement est connu).
         balance : 0 = chaque geste compte pareil ; 1 = chaque SIGNE compte pareil (les signes
         peu fournis, comme ceux venus seulement d'ASL Citizen, sont tires plus souvent) ;
         entre les deux, poids 1 / (nombre de gestes du signe) ** balance.
-        members : nombre de reseaux entraines (tirages differents) dont on moyenne les avis."""
+        members : nombre de reseaux entraines (tirages differents) dont on moyenne les avis.
+        robust : plus robuste aux differences entre signeurs : decalages propres a un signeur
+        (_style) et melange de deux videos du MEME signe (nouveau « signeur » intermediaire)."""
         torch.manual_seed(seed)
         rng = np.random.default_rng(seed)
         label = {k: SYNONYMS.get(k, k) if SYNONYMS.get(k, k) in data else k for k in data}
@@ -221,26 +245,49 @@ class Recognizer:
                 rec.net = SignNet(allf.shape[1], len(signs), width)
                 if log:
                     log(f"reseau {m + 1}/{members}")
-            rec._fit(feats, labels, n_loc, epochs, 3e-3, np.random.default_rng(seed + m), log, weights=w)
+            rec._fit(feats, labels, n_loc, epochs, 3e-3, np.random.default_rng(seed + m), log, weights=w,
+                     robust=robust)
             nets.append(rec.net)
         if members > 1:
             rec.net = Ensemble(nets)
         return rec
 
-    def _fit(self, feats, labels, n_loc, epochs, lr, rng, log, weights=None):
+    def _fit(self, feats, labels, n_loc, epochs, lr, rng, log, weights=None, robust=False):
         """Boucle d'entrainement commune (entrainement complet et adaptation)."""
         opt = torch.optim.AdamW(self.net.parameters(), 2e-3, weight_decay=1e-3)
         n = len(feats)
         steps = epochs * ((n + 63) // 64)
         sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps)
         prob = None if weights is None else np.asarray(weights, float) / np.sum(weights)
+        style_sd = None
+        if robust:
+            m = np.stack([x.mean(0) for x in feats])
+            var = [m[idx].var(0) for idx in (np.where(np.array(labels) == y)[0] for y in set(labels)) if len(idx) > 1]
+            style_sd = np.sqrt(np.mean(var, 0)).astype(np.float32)          # variation a l'interieur d'un signe
+            if n_loc >= 10:
+                style_sd[-4:] = 0                     # autre main : position de repos gardee exacte
+        same = {}
+        for j, y in enumerate(labels):
+            same.setdefault(y, []).append(j)
+
+        def sample(j):
+            f = feats[j]
+            if robust and rng.random() < MIX_SAME and len(same[labels[j]]) > 1:
+                # deux videos du meme signe, mises a la meme duree et melangees
+                g = dg._resample(feats[same[labels[j]][int(rng.integers(len(same[labels[j]])))]], len(f))
+                lam = np.float32(rng.uniform(0.2, 0.8))
+                mixed = lam * f + (1 - lam) * g
+                if n_loc >= 10:
+                    mixed[:, -4:] = f[:, -4:]        # autre main : pas de demi-position entre vue et repos
+                f = mixed
+            return _augment(f, rng, n_loc, style=style_sd)
         for ep in range(epochs):
             self.net.train()
             perm = rng.permutation(n) if prob is None else rng.choice(n, n, p=prob)
             tot = 0.0
             for i in range(0, len(perm), 64):
                 b = perm[i:i + 64]
-                X = torch.tensor(np.stack([self._x(_augment(feats[j], rng, n_loc)) for j in b]))
+                X = torch.tensor(np.stack([self._x(sample(j)) for j in b]))
                 y = torch.tensor([labels[j] for j in b])
                 loss = nn.functional.cross_entropy(self.net(X), y, label_smoothing=0.1)
                 opt.zero_grad(); loss.backward(); opt.step(); sched.step()

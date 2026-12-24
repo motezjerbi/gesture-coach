@@ -106,3 +106,15 @@ def test_deux_mains_autre_main_cachee():
         g = _augment(f, rng, 10)
         hidden += np.allclose(g[:, -4:], np.array(OTHER_REST * 2), atol=0.5) and not np.allclose(g[:, -4:], 1, atol=0.5)
     assert 30 < hidden < 100                     # environ 30 % des exemples
+
+
+def test_entrainement_robuste_aux_signeurs():
+    data = _two_signs(10, 5)
+    rec = Recognizer.train(data, epochs=2, log=None, width=0.5, robust=True)
+    assert rec.predict(data["ouvert"][0])[0][0][0] in rec.signs
+    from src.recognizer import _style
+    rng = np.random.default_rng(0)
+    f = np.zeros((10, 32), np.float32); f[:, -4:] = (0.0, 1.5, 0.0, 1.5)
+    g = _style(f, rng, 10, np.r_[np.ones(28), np.zeros(4)].astype(np.float32))
+    assert np.allclose(g[:, -4:], f[:, -4:])                     # autre main au repos inchangee
+    assert np.allclose(g - g[0], 0) and not np.allclose(g[:, :22], 0)   # decalage constant dans le temps
