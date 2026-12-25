@@ -24,7 +24,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--max-signes", type=int, default=None)
 ap.add_argument("--nouveaux", action="store_true", help="signes presents seulement dans ASL Citizen")
 ap.add_argument("--versions", default="non,mixte,seul",
-                help="juges a comparer ; ajouter +aspects pour le controle par aspect, ex. seul,seul+aspects")
+                help="juges a comparer ; ajouter +aspects (controle par aspect), +k6 / +kloo (calibration des "
+                     "gestes courts en 6 parts / un natif a la fois), +ancien (ancienne calibration) ; ex. seul,seul+kloo")
 args = ap.parse_args()
 
 base = al.list_signs()
@@ -35,19 +36,28 @@ print(f"{len(signs)} signes avec des videos webcam de test")
 versions = args.versions.split(",")
 good = {v: {"faute": 0, "incertain": 0, "conforme": 0, "abstention": 0} for v in versions}
 found = {v: {f: [0, 0] for f, _ in FAULTS} for v in versions}
+pg = {v: [] for v in versions}                       # p-valeurs des bons gestes
+pf = {v: {f: [] for f, _ in FAULTS} for v in versions}   # et des gestes avec faute
 t0 = time.time()
 for i, sign in enumerate(signs):
     tests = list(al.load_citizen(sign, ("test",)).values())
     for v in versions:
-        pack = al.build_coach(sign, citizen=v.split("+")[0], aspects=v.endswith("+aspects"))
+        opts = v.split("+")[1:]
+        sf = next((o[1:] if o[1:] == "loo" else int(o[1:]) for o in opts if o.startswith("k")), "ancien" if "ancien" in opts else 3)
+        pack = al.build_coach(sign, citizen=v.split("+")[0], aspects="aspects" in opts, short_folds=sf)
         coach = pack["coach"]
         for k, g in enumerate(tests):
-            good[v][coach.judge(g)["statut"]] += 1
+            r = coach.judge(g)
+            good[v][r["statut"]] += 1
+            if r["p"] is not None:
+                pg[v].append(r["p"])
             for f, sev in FAULTS:
                 sevs, _ = al.severities(f)
                 bad = al.degrade(g, f, sev if sev is not None else sevs[len(sevs) // 2],
                                  coach.scorer.refs, rng=k)
-                st = coach.judge(bad)["statut"]
+                rb = coach.judge(bad); st = rb["statut"]
+                if rb["p"] is not None:
+                    pf[v][f].append(rb["p"])
                 if st != "abstention":
                     found[v][f][0] += st in ("faute", "incertain"); found[v][f][1] += 1
     el = time.time() - t0
@@ -62,3 +72,15 @@ print("\nVRAIES FAUTES AJOUTEES : part signalee (faute ou incertain)")
 print("  " + " " * 15 + "".join(f"{f:>18s}" for f, _ in FAULTS))
 for v in versions:
     print(f"  {v:13s}  " + "".join(f"{100 * a / max(b, 1):17.0f}%" for a, b in found[v].values()))
+
+print("\nSEPARATION bons gestes / fautes, sans seuil : chance qu'un geste fautif ait une p-valeur plus basse")
+print("qu'un bon geste (50 % = hasard, 100 % = parfait) ; compare les versions a severite egale")
+print("  " + " " * 15 + "".join(f"{f:>18s}" for f, _ in FAULTS))
+for v in versions:
+    g = np.array(pg[v])
+    def auc(b):
+        b = np.array(b)
+        if not len(b) or not len(g):
+            return float("nan")
+        return float(np.mean([(np.sum(g > x) + 0.5 * np.sum(g == x)) / len(g) for x in b]))
+    print(f"  {v:13s}  " + "".join(f"{100 * auc(pf[v][f]):17.0f}%" for f, _ in FAULTS))

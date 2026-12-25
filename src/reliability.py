@@ -53,8 +53,13 @@ class ReliableCoach:
     pour que la garantie de fausse alarme tienne malgre les essais multiples.
     mode 'meilleur' (ancien) : seul le passage le plus ressemblant au geste type est juge."""
 
-    def __init__(self, scorer, alpha=0.10, alpha_quality=0.05, mode="entier", aspects=False):
+    def __init__(self, scorer, alpha=0.10, alpha_quality=0.05, mode="entier", aspects=False, short_folds=3):
+        """short_folds : calibration des gestes courts sur des natifs jamais vus, en combien de
+        parts (3 = les memes que pour les videos longues ; 'loo' = chaque natif juge par un scoreur
+        construit sur tous les autres : moins prudent, car le scoreur garde n - 1 natifs ;
+        'ancien' = train_badness, biaise, garde pour comparer)."""
         self.scorer, self.alpha, self.alpha_q, self.mode = scorer, alpha, alpha_quality, mode
+        self.short_folds = short_folds
         self.aspects = aspects and hasattr(scorer, "finger_report")
 
     def fit(self, refs, folds=3, versions=3, seed=0):
@@ -92,7 +97,14 @@ class ReliableCoach:
             # (bande sans la reference, mais centre et echelle des composantes calcules AVEC elle)
             # sous-estimait l'ecart des natifs ; avec la regle « plus loin que tous les natifs »,
             # 10,2 % de bons gestes de signeurs webcam jamais vus etaient des fautes (attendu <= 5,3 %).
-            if len(vals_short) >= 10:
+            if self.short_folds not in (3, "ancien"):
+                k_f = len(keys) if self.short_folds == "loo" else int(self.short_folds)
+                vals_short = []
+                for f in range(k_f):
+                    held = [keys[i] for i in order[f::k_f]]
+                    sc = copy.deepcopy(template).fit({k: refs[k] for k in keys if k not in held})
+                    vals_short += [sc.badness(canonical(refs[k])) for k in held if sc.can_judge(canonical(refs[k]))[0]]
+            if len(vals_short) >= 10 and self.short_folds != "ancien":
                 self.cal = np.asarray(vals_short)
             if self.aspects:
                 self._set_aspect_cal(np.array(asp_short), np.array(asp_long))

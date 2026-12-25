@@ -104,6 +104,7 @@ def recognition_format(rec):
     return "deux_mains" if rec is not None and rec.n_points >= 26 else "visage"
 
 
+SHORT_FOLDS = 3       # calibration des gestes courts (voir ReliableCoach) ; mesure : docs/RELIABILITY.md
 CITIZEN = ROOT / "data/asl_citizen"       # videos webcam ASL Citizen extraites (scripts/asl_citizen.py)
 CITIZEN_REF_SPLITS = ("train", "val")      # les signeurs « test » ne servent jamais de modele
 
@@ -126,7 +127,7 @@ def load_citizen(sign, splits=CITIZEN_REF_SPLITS, use_loc=True, root=None):
     return out
 
 
-def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="seul", aspects=False):
+def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="seul", aspects=False, short_folds=SHORT_FOLDS):
     """Construit le coach d'un signe. Retourne dict(coach, demo, n_refs, n_citizen, loc).
     citizen : 'non' (clips Kaggle seulement), 'mixte' (Kaggle + signeurs webcam ASL Citizen
     train/val, s'ils ont ete extraits), 'seul' (signeurs webcam seulement, s'il y en a au moins
@@ -135,7 +136,7 @@ def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="seul", aspects
     vraies fautes aussi bien ou mieux detectees, sauf l'hesitation (100 -> 94 %)."""
     if not (DATA / f"{sign}.npz").exists():           # signe present seulement dans ASL Citizen
         cit = load_citizen(sign, use_loc=use_loc)
-        coach = ReliableCoach(FingerManifoldScorer(), aspects=aspects).fit(cit)
+        coach = ReliableCoach(FingerManifoldScorer(), aspects=aspects, short_folds=short_folds).fit(cit)
         return dict(coach=coach, demo={}, n_refs=len(cit), n_citizen=len(cit), source="webcam", loc=use_loc)
     use_loc = use_loc and (DATA / f"{sign}_loc.npz").exists()
     data = load_sign(sign, use_loc)
@@ -149,7 +150,7 @@ def build_coach(sign, use_loc=True, max_refs=80, seed=0, citizen="seul", aspects
     else:
         refs.update(cit)
         source = "kaggle+webcam" if cit else "kaggle"
-    coach = ReliableCoach(FingerManifoldScorer(), aspects=aspects).fit(refs)
+    coach = ReliableCoach(FingerManifoldScorer(), aspects=aspects, short_folds=short_folds).fit(refs)
     return dict(coach=coach, demo=demo, n_refs=len(refs), n_citizen=len(cit), source=source,
                 loc=use_loc)
 

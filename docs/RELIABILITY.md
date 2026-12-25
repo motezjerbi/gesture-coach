@@ -392,3 +392,14 @@ Correction (sans toucher aux seuils) : les gestes courts sont calibrés, comme l
 longues, sur des natifs **jamais vus** par le scoreur (validation croisée en 3 parts, déjà
 calculée). Vérification sur données synthétiques (18 références, 120 gestes neufs, 3 tirages) :
 ancienne calibration 16,7 % de fautes à tort, nouvelle 4,2 % (garantie : ≤ 5,3 %).
+
+Mesure chez Lolo avec cette correction (119 nouveaux signes) : faute 3,5 %, incertain 9,5 %
+(bons gestes signalés 13,0 % au lieu de 21,2 %) ; fautes ajoutées signalées 36 / 30 / 30 / 70 / 19 %
+(avant : 54 / 46 / 45 / 92 / 35 %). Le coach est devenu trop prudent : 13 % de bons gestes signalés
+alors que la règle en autorise 20 %. Hypothèse : en 3 parts, le scoreur de calibration ne garde que
+12 natifs sur 18, il est plus faible, les écarts de calibration sont gonflés.
+
+Comparaison en un passage : `evaluate_judge_citizen.py --nouveaux --versions seul,seul+k6,seul+kloo`
+(calibration en 3 parts, 6 parts, un natif à la fois), avec en plus une mesure **sans seuil** :
+la chance qu'un geste fautif ait une p-valeur plus basse qu'un bon geste (compare les versions à
+sévérité égale). Réglage par défaut `SHORT_FOLDS` dans app_logic.py, choisi d'après cette mesure.
