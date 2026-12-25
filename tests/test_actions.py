@@ -1,0 +1,116 @@
+import cv2
+import numpy as np
+import pytest
+
+pytest.importorskip("torch")
+from src import actions as A
+
+
+def make_video(path, n=60, fps=30, size=(320, 240)):
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, size)
+    for i in range(n):
+        w.write(np.full((size[1], size[0], 3), i * 4 % 255, np.uint8))
+    w.release()
+    return path
+
+
+class FakeModel:
+    """Une personne fixe a gauche ; toujours « telephoner » a la confiance voulue."""
+    def __init__(self, conf=0.9):
+        self.conf, self.head = conf, (None, None, list(A.ACTIONS), 0.5)
+
+    def people(self, img):
+        return [np.array([20, 20, 100, 220], float)]
+
+    def embed(self, clips):
+        assert all(c.shape == (A.CLIP_LEN, A.SIZE, A.SIZE, 3) for c in clips)
+        return np.zeros((len(clips), 768))
+
+    def classify(self, e):
+        p = np.full((len(e), len(A.ACTIONS)), (1 - self.conf) / (len(A.ACTIONS) - 1))
+        p[:, list(A.ACTIONS).index("telephoner")] = self.conf
+        return p
+
+
+@pytest.mark.parametrize("fps", [5, 10, 25, 30, 60])
+def test_cadence_independante_de_la_video(tmp_path, fps):
+    t = [t for t, _ in A.iter_frames(make_video(tmp_path / "v.avi", n=4 * fps, fps=fps))]
+    assert len(t) == pytest.approx(4 * A.CLIP_FPS, abs=2)
+
+
+def test_suivi_garde_les_numeros_quand_deux_personnes_bougent():
+    tr = A.Tracker()
+    for f in range(0, 40, 4):
+        a, b = [0 + f, 0, 50 + f, 100], [200 - f, 0, 250 - f, 100]
+        tr.update(f, [a, b] if f % 8 else [b, a])
+    assert len(tr.tracks) == 2
+    assert tr.tracks[0].boxes[36][0] != tr.tracks[1].boxes[36][0]
+
+
+def test_boite_interpolee_et_absente_hors_piste():
+    t = A.Track(1, {4: np.array([0, 0, 10, 10.]), 8: np.array([4, 0, 14, 10.])})
+    assert t.box_at(6)[0] == 2
+    assert t.box_at(0) is None and t.box_at(20) is None
+
+
+def test_extrait_reste_dans_l_image():
+    fr = [np.full((240, 320, 3), 200, np.uint8)] * A.CLIP_LEN
+    for box in ([300, 200, 340, 260], [0, 0, 320, 240], [5, 5, 15, 60]):
+        c = A.crop_clip(fr, np.array(box, float))
+        assert c.shape == (A.CLIP_LEN, A.SIZE, A.SIZE, 3) and c.max() == 200
+    assert A.crop_clip(fr, np.array([0, 0, 100, 200.]), low_height=20).max() == 200
+
+
+def test_analyse_complete(tmp_path):
+    r = A.analyse(make_video(tmp_path / "v.avi", n=150), FakeModel())
+    rows = r["pistes"][1]
+    assert [s[2] for s in A.segments([x[:3] for x in rows])] == ["telephoner"]
+    assert rows[0][0] == 0 and rows[-1][1] == pytest.approx(r["duree"], abs=1)
+    assert all(a[1] == pytest.approx(b[0]) for a, b in zip(rows, rows[1:]))
+
+
+def test_incertain_sous_le_seuil(tmp_path):
+    r = A.analyse(make_video(tmp_path / "v.avi", n=90), FakeModel(conf=0.4))
+    assert {x[2] for x in r["pistes"][1]} == {A.UNSURE}
+
+
+def test_video_courte_et_illisible(tmp_path):
+    assert A.analyse(make_video(tmp_path / "v.avi", n=40), FakeModel())["pistes"]
+    (tmp_path / "x.mp4").write_bytes(b"rien")
+    with pytest.raises(ValueError):
+        A.analyse(tmp_path / "x.mp4", FakeModel())
+
+
+def test_video_annotee(tmp_path):
+    from src import action_video
+    v = make_video(tmp_path / "v.avi", n=90)
+    out = action_video.write(v, A.analyse(v, FakeModel()), tmp_path / "o.webm")
+    n = sum(1 for _ in A.iter_frames(out))
+    assert n == pytest.approx(3 * A.CLIP_FPS, abs=2)
+
+
+def test_segments_fusionnes():
+    assert A.segments([(0, 1, "a"), (1, 2, "a"), (2, 3, "b")]) == [(0, 2, "a"), (2, 3, "b")]
+
+
+def test_mode_strict(tmp_path):
+    v = make_video(tmp_path / "v.avi", n=90)
+    assert A.analyse(v, FakeModel(conf=0.7))["pistes"][1][0][2] == "telephoner"
+    assert A.analyse(v, FakeModel(conf=0.7), strict=True)["pistes"][1][0][2] == A.UNSURE
+
+
+def test_couche_apprise_coherente():
+    z = np.load(A.HEAD_FILE)
+    assert list(z["classes"]) == list(A.ACTIONS)
+    assert z["W"].shape == (len(A.ACTIONS), 768) and 0 < float(z["seuil"]) < 1
+
+
+def test_video_annotee_garde_la_duree_d_une_video_lente(tmp_path):
+    from src import action_video
+    v = make_video(tmp_path / "v.avi", n=32, fps=8)
+    out = action_video.write(v, A.analyse(v, FakeModel()), tmp_path / "o.webm")
+    c = cv2.VideoCapture(str(out))
+    n = 0
+    while c.grab():
+        n += 1
+    assert n / 25 == pytest.approx(4, abs=0.3)

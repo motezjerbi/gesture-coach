@@ -7,3 +7,4 @@ torch  # phase 3 (encodeur) ; version CPU : pip install torch --index-url https:
 streamlit>=1.27  # interface dans le navigateur (app.py)
 mediapipe  # lecture des videos (main + epaules)
 opencv-python
+torchvision  # actions du quotidien ; version CPU : pip install torchvision --index-url https://download.pytorch.org/whl/cpu

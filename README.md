@@ -45,6 +45,8 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - scripts/adapt_recognizer.py : adapte la reconnaissance à vos vidéos confirmées (data/perso)
 - scripts/diagnose_recognition.py : pourquoi une vidéo est mal reconnue
 - scripts/asl_citizen.py : vraies vidéos webcam (ASL Citizen) pour mesurer et entraîner la reconnaissance
+- src/actions.py, src/action_video.py, pages/ : actions du quotidien (manger, boire, téléphoner…), voir docs/ACTIONS.md
+- scripts/reconnaitre_actions.py : actions dans une vidéo ; scripts/train_actions.py : apprentissage et mesure
 - tests/ : tests automatiques (`python -m pytest -q`)
 
 ## Vers un modèle robuste
@@ -66,6 +68,7 @@ Feuille de route R&D : [docs/ROADMAP.md](docs/ROADMAP.md). Données : [docs/DATA
 - [x] R&D phase 4 : coach fiable (verdict garanti, abstention, découpage)
 - [x] Précision des doigts : scoreur v3 (index/majeur/pouce mieux vus, garantie conservée)
 - [x] Interface de test dans le navigateur (natifs abîmés + votre vidéo)
+- [x] Actions du quotidien : premier prototype, plusieurs personnes par vidéo
 - [ ] Démo finale sur votre propre vidéo
 
 ## Reprendre le travail (WSL)
