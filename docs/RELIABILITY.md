@@ -433,3 +433,18 @@ Sur données synthétiques (18 références, 120 gestes neufs) : pas de gain (bo
 15 % contre 27 %, détection plus basse). Ces données imitent mal la variété réelle des
 amplitudes ; la mesure qui tranche : `evaluate_judge_citizen.py --nouveaux --versions
 seul+kloo,seul+kloo+dir`, surtout la ligne « séparation » (indépendante de la sévérité).
+
+Mesure chez Lolo (119 nouveaux signes) :
+
+| version | faute | incertain | séparation index / majeur / rotation / hésitation / trop petit |
+|---|---|---|---|
+| kloo (activée) | 4,7 % | 10,5 % | 71 / 67 / 68 / 89 / 61 % |
+| kloo + dir | 3,0 % | 10,0 % | 78 / 71 / 59 / 77 / 62 % |
+
+Non activé. Les doigts gagnent, mais la rotation et l'hésitation perdent, et l'amplitude ne
+bouge pas. « +dir » est déjà une combinaison calibrée de l'écart global et des écarts orientés ;
+la perte vient du prix d'un test à 7 dimensions (le pire écart des natifs grimpe). Une autre
+combinaison demanderait des poids réglés, donc une nouvelle série de mesures (train / val puis
+test) pour un gain probablement de quelques points sur les doigts seulement : arrêté ici.
+L'amplitude (61-62 %) semble limitée par la mesure elle-même (amplitude très variable d'un
+signeur webcam à l'autre), pas par la règle de décision.
