@@ -25,7 +25,7 @@ ap.add_argument("--max-signes", type=int, default=None)
 ap.add_argument("--nouveaux", action="store_true", help="signes presents seulement dans ASL Citizen")
 ap.add_argument("--versions", default="non,mixte,seul",
                 help="juges a comparer ; ajouter +aspects (controle par aspect), +k6 / +kloo (calibration des "
-                     "gestes courts en 6 parts / un natif a la fois), +ancien (ancienne calibration) ; ex. seul,seul+kloo")
+                     "gestes courts en 6 parts / un natif a la fois), +ancien (ancienne calibration), +dir (tests orientes) ; ex. seul+kloo,seul+kloo+dir")
 args = ap.parse_args()
 
 base = al.list_signs()
@@ -44,7 +44,8 @@ for i, sign in enumerate(signs):
     for v in versions:
         opts = v.split("+")[1:]
         sf = next((o[1:] if o[1:] == "loo" else int(o[1:]) for o in opts if o.startswith("k")), "ancien" if "ancien" in opts else 3)
-        pack = al.build_coach(sign, citizen=v.split("+")[0], aspects="aspects" in opts, short_folds=sf)
+        pack = al.build_coach(sign, citizen=v.split("+")[0], aspects="aspects" in opts, short_folds=sf,
+                              directional="dir" in opts)
         coach = pack["coach"]
         for k, g in enumerate(tests):
             r = coach.judge(g)

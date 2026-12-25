@@ -417,3 +417,19 @@ séparation est la même pour les trois : elles ne diffèrent que par la sévér
 mieux, il faut une mesure du geste plus discriminante, pas un autre réglage. Coût : la
 construction du coach d'un signe passe d'environ 30 s à environ 1 min (une fois par signe et par
 session) ; le jugement d'une vidéo ne change pas.
+
+## Tests orientés (`directional`, en mesure, pas activés)
+
+Écarts **signés**, moyennés sur les passages du geste : amplitude (log du rapport à celle des
+natifs, < 0 = trop petit) et flexion moyenne de chaque doigt (> 0 = trop plié). Génériques : rien
+n'y est calqué sur la fabrication des fautes simulées. Combinaison calibrée d'un bloc : chaque
+écart (global + 6 orientés) est standardisé (médiane / écart absolu médian des natifs) ; le
+geste garde son pire écart, comparé au pire écart de natifs jamais vus (chacun standardisé sans
+lui). Ajouter des tests ne multiplie donc pas les fausses fautes. Une première version combinait
+des p-valeurs par rangs : avec 18 natifs et 13 tests, la plus petite tombait presque toujours au
+plancher 1/18 et plus rien n'était détecté (vu sur données synthétiques, corrigé avant mesure).
+
+Sur données synthétiques (18 références, 120 gestes neufs) : pas de gain (bons gestes signalés
+15 % contre 27 %, détection plus basse). Ces données imitent mal la variété réelle des
+amplitudes ; la mesure qui tranche : `evaluate_judge_citizen.py --nouveaux --versions
+seul+kloo,seul+kloo+dir`, surtout la ligne « séparation » (indépendante de la sévérité).

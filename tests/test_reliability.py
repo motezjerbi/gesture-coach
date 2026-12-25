@@ -74,3 +74,16 @@ def test_faute_possible_avec_peu_de_references():
     g = next(iter(refs.values()))
     r = coach.judge(al.degrade(g, "flexion_index", 90, coach.scorer.refs))
     assert abs(r["p"] - 1 / 19) < 1e-9 and r["statut"] == "faute"
+
+
+def test_tests_orientes():
+    from src.reliability import ReliableCoach
+    from src.manifold import FingerManifoldScorer
+    from src.synthetic import population
+    from src import app_logic as al
+    refs = population(18, rng=0)
+    c = ReliableCoach(FingerManifoldScorer(), short_folds="loo", directional=True).fit(refs)
+    assert set(c.dir_cal) == {"court", "long"} and len(c.dir_cal["court"]["m"]) == 18
+    g = next(iter(refs.values()))
+    r_bad = c.judge(al.degrade(g, "flexion_index", 90, c.scorer.refs))
+    assert r_bad["p"] <= c.judge(g)["p"] and "direction" in r_bad

@@ -53,13 +53,15 @@ class ReliableCoach:
     pour que la garantie de fausse alarme tienne malgre les essais multiples.
     mode 'meilleur' (ancien) : seul le passage le plus ressemblant au geste type est juge."""
 
-    def __init__(self, scorer, alpha=0.10, alpha_quality=0.05, mode="entier", aspects=False, short_folds=3):
+    def __init__(self, scorer, alpha=0.10, alpha_quality=0.05, mode="entier", aspects=False, short_folds=3,
+                 directional=False):
         """short_folds : calibration des gestes courts sur des natifs jamais vus, en combien de
         parts (3 = les memes que pour les videos longues ; 'loo' = chaque natif juge par un scoreur
         construit sur tous les autres : moins prudent, car le scoreur garde n - 1 natifs ;
         'ancien' = train_badness, biaise, garde pour comparer)."""
         self.scorer, self.alpha, self.alpha_q, self.mode = scorer, alpha, alpha_quality, mode
         self.short_folds = short_folds
+        self.directional = directional and hasattr(scorer, "finger_report")
         self.aspects = aspects and hasattr(scorer, "finger_report")
 
     def fit(self, refs, folds=3, versions=3, seed=0):
@@ -77,6 +79,7 @@ class ReliableCoach:
             keys = list(refs)
             order = rng.permutation(len(keys))
             vals, vals_short, asp_short, asp_long = [], [], [], []
+            dir_short, dir_long = [], []
             for f in range(folds):
                 held = [keys[i] for i in order[f::folds]]
                 sc = copy.deepcopy(template).fit({k: refs[k] for k in keys if k not in held})
@@ -85,11 +88,15 @@ class ReliableCoach:
                     if not sc.can_judge(g)[0]:
                         continue
                     vals_short.append(sc.badness(g))
+                    if self.directional:
+                        dir_short.append(self._dir_vec(sc, g))
                     if self.aspects:
                         asp_short.append(self._aspect_vec(sc, g))
                     for _ in range(versions):
                         gl = canonical(long_version(g, rng))
                         vals.append(self._whole_stat(sc, gl)[0])
+                        if self.directional:
+                            dir_long.append(self._dir_vec(sc, gl))
                         if self.aspects:
                             asp_long.append(self._aspect_vec(sc, gl))
             self.cal_long = np.asarray(vals)
@@ -99,16 +106,68 @@ class ReliableCoach:
             # 10,2 % de bons gestes de signeurs webcam jamais vus etaient des fautes (attendu <= 5,3 %).
             if self.short_folds not in (3, "ancien"):
                 k_f = len(keys) if self.short_folds == "loo" else int(self.short_folds)
-                vals_short = []
+                vals_short, dir_short = [], []
                 for f in range(k_f):
                     held = [keys[i] for i in order[f::k_f]]
                     sc = copy.deepcopy(template).fit({k: refs[k] for k in keys if k not in held})
-                    vals_short += [sc.badness(canonical(refs[k])) for k in held if sc.can_judge(canonical(refs[k]))[0]]
+                    for k in held:
+                        g = canonical(refs[k])
+                        if sc.can_judge(g)[0]:
+                            vals_short.append(sc.badness(g))
+                            if self.directional:
+                                dir_short.append(self._dir_vec(sc, g))
             if len(vals_short) >= 10 and self.short_folds != "ancien":
                 self.cal = np.asarray(vals_short)
             if self.aspects:
                 self._set_aspect_cal(np.array(asp_short), np.array(asp_long))
+            if self.directional and len(dir_short) == len(self.cal) and len(dir_long) == len(vals):
+                self.dir_cal = {"court": self._joint_cal(self.cal, np.array(dir_short)),
+                                "long": self._joint_cal(self.cal_long, np.array(dir_long))}
         return self
+
+    # ---- tests orientes : « trop petit / trop ample », « doigt trop plie / pas assez » ----
+    DIR_NAMES = ["amplitude"] + ["pouce", "index", "majeur", "annulaire", "auriculaire"]
+
+    @staticmethod
+    def _dir_vec(scorer, s):
+        """Ecarts SIGNES, moyennes sur les passages du geste : amplitude (log du rapport a celle
+        des natifs : < 0 = trop petit) et flexion moyenne de chaque doigt par rapport aux natifs
+        (> 0 = trop plie). Generiques : rien n'y est calque sur la fabrication des fautes simulees."""
+        spans = scorer.passages(s) if hasattr(scorer, "passages") else [(0, len(s))]
+        rows = []
+        for a, b in spans:
+            part = s[a:b]
+            f = scorer._feat(scorer._prep(part))
+            amp = np.log(scorer._amp(f) / scorer.amp_ref)
+            rows.append([amp] + [sens for _, sens in scorer.finger_report(part).values()])
+        return np.mean(rows, 0)
+
+    @staticmethod
+    def _zs(b, v, B, V):
+        """Ecarts standardises (mediane / ecart absolu median des natifs donnes) : ecart global
+        (seulement le cote « trop loin ») et chaque ecart oriente (les deux sens, signe garde)."""
+        X = np.column_stack([B, V])
+        med = np.median(X, 0)
+        mad = np.maximum(1.4826 * np.median(np.abs(X - med), 0), 1e-6)
+        z = (np.r_[b, v] - med) / mad
+        z[0] = max(z[0], 0.0)
+        return z
+
+    def _joint_cal(self, B, V):
+        """Loi du PIRE ecart standardise (ecart global + 6 ecarts orientes) chez des natifs jamais
+        vus, chacun standardise sans lui : la combinaison est calibree d'un bloc, donc ajouter des
+        tests ne multiplie pas les fausses fautes. (Une premiere version combinait des p-valeurs
+        par rangs : avec 18 natifs et 13 tests, la plus petite tombait presque toujours au plancher
+        1/18, et plus rien n'etait detecte.)"""
+        m = [np.abs(self._zs(B[i], V[i], np.delete(B, i), np.delete(V, i, 0))).max() for i in range(len(B))]
+        return dict(B=B, V=V, m=np.array(m))
+
+    def _joint_p(self, b, v, cal):
+        z = self._zs(b, v, cal["B"], cal["V"])
+        k = int(np.argmax(np.abs(z)))
+        p = conformal_p(np.abs(z[k]), cal["m"])
+        which = None if k == 0 else (self.DIR_NAMES[k - 1], "trop" if z[k] > 0 else "pas assez")
+        return p, which
 
     # ---- controle par aspect : chaque doigt et chaque composante ont leur propre seuil ----
     @staticmethod
@@ -172,6 +231,12 @@ class ReliableCoach:
             p = conformal_p(self.scorer.badness(seq), self.cal)
             note = self.scorer.score(seq)
             worst = None
+        direction = None
+        if self.directional and getattr(self, "dir_cal", None):
+            from src.scorers import canonical
+            long = bool(spans and len(spans) > 1)
+            b = stat if long else self.scorer.badness(seq)
+            p, direction = self._joint_p(b, self._dir_vec(self.scorer, canonical(seq)), self.dir_cal["long" if long else "court"])
         aspect = None
         if self.aspects:
             from src.scorers import canonical
@@ -184,6 +249,8 @@ class ReliableCoach:
         # webcam (1/19 = 0,053), « faute » a 0,05 etait IMPOSSIBLE pour un geste court. Faute si
         # le geste est plus loin que TOUS les natifs (fausse faute <= 1 / (n + 1), ici 5,3 %).
         n_cal = len(self.cal_long) if spans and len(spans) > 1 else len(self.cal)
+        if direction is not None or (self.directional and getattr(self, "dir_cal", None)):
+            n_cal = len(self.dir_cal["long" if spans and len(spans) > 1 else "court"]["m"])
         if p <= max(self.alpha / 2, 1.0 / (n_cal + 1) + 1e-9):
             statut = "faute"
         elif p <= 2 * self.alpha:
@@ -191,4 +258,5 @@ class ReliableCoach:
         else:
             statut = "conforme"
         return {"statut": statut, "p": p, "note": note, "raisons": [],
-                "passage": worst, "n_passages": len(spans) if spans else 1, "aspect": aspect}
+                "passage": worst, "n_passages": len(spans) if spans else 1, "aspect": aspect,
+                "direction": direction}
