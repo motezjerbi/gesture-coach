@@ -71,7 +71,7 @@ class ReliableCoach:
             rng = np.random.default_rng(seed)
             keys = list(refs)
             order = rng.permutation(len(keys))
-            vals, asp_short, asp_long = [], [], []
+            vals, vals_short, asp_short, asp_long = [], [], [], []
             for f in range(folds):
                 held = [keys[i] for i in order[f::folds]]
                 sc = copy.deepcopy(template).fit({k: refs[k] for k in keys if k not in held})
@@ -79,6 +79,7 @@ class ReliableCoach:
                     g = canonical(refs[k])
                     if not sc.can_judge(g)[0]:
                         continue
+                    vals_short.append(sc.badness(g))
                     if self.aspects:
                         asp_short.append(self._aspect_vec(sc, g))
                     for _ in range(versions):
@@ -87,6 +88,12 @@ class ReliableCoach:
                         if self.aspects:
                             asp_long.append(self._aspect_vec(sc, gl))
             self.cal_long = np.asarray(vals)
+            # geste court : calibre aussi sur des natifs JAMAIS VUS par le scoreur. train_badness
+            # (bande sans la reference, mais centre et echelle des composantes calcules AVEC elle)
+            # sous-estimait l'ecart des natifs ; avec la regle « plus loin que tous les natifs »,
+            # 10,2 % de bons gestes de signeurs webcam jamais vus etaient des fautes (attendu <= 5,3 %).
+            if len(vals_short) >= 10:
+                self.cal = np.asarray(vals_short)
             if self.aspects:
                 self._set_aspect_cal(np.array(asp_short), np.array(asp_long))
         return self

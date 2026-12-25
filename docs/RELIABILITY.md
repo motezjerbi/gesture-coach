@@ -377,3 +377,18 @@ Affiché en premier quand le verdict de la main principale ne dit pas tout : le 
 principale et de l'autre main ; et si la reconnaissance est **sûre** d'un autre signe que celui
 jugé, au moins « incertain » avec la mention « le coach reconnaît plutôt X » (jamais « faute » sur
 ce seul motif : sûre, la reconnaissance se trompe encore environ 1 fois sur 10).
+
+### Correction : la calibration des gestes courts n'était pas « jamais vue » (25 décembre)
+
+Mesure chez Lolo après la règle « plus loin que tous les natifs » : **10,2 %** de fautes à tort
+(119 nouveaux signes, 1 556 vidéos), au lieu de ≤ 5,3 %. Cause : pour un geste court, la
+calibration utilisait `train_badness` du scoreur ; la bande normale y est construite sans la
+référence, mais le centre et l'échelle des composantes sont calculés **avec** elle. Les natifs
+de référence paraissaient donc plus « normaux » qu'un signeur jamais vu. L'ancienne règle
+(faute ≤ 0,05, impossible avec 18 références) masquait le problème en le faisant passer en
+« incertain ».
+
+Correction (sans toucher aux seuils) : les gestes courts sont calibrés, comme les vidéos
+longues, sur des natifs **jamais vus** par le scoreur (validation croisée en 3 parts, déjà
+calculée). Vérification sur données synthétiques (18 références, 120 gestes neufs, 3 tirages) :
+ancienne calibration 16,7 % de fautes à tort, nouvelle 4,2 % (garantie : ≤ 5,3 %).
