@@ -149,7 +149,7 @@ def show_other_hand(res):
 
 
 def coach_for(sign, loc, citizen="seul"):
-    with st.spinner(f"Construction du coach pour « {sign} » (une seule fois par signe, ~30 s)…"):
+    with st.spinner(f"Construction du coach pour « {sign} » (une seule fois par signe, environ 1 min)…"):
         return get_coach(sign, loc, citizen)
 
 

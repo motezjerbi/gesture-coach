@@ -104,7 +104,7 @@ def recognition_format(rec):
     return "deux_mains" if rec is not None and rec.n_points >= 26 else "visage"
 
 
-SHORT_FOLDS = 3       # calibration des gestes courts (voir ReliableCoach) ; mesure : docs/RELIABILITY.md
+SHORT_FOLDS = "loo"   # calibration des gestes courts : un natif a la fois (mesure : docs/RELIABILITY.md)
 CITIZEN = ROOT / "data/asl_citizen"       # videos webcam ASL Citizen extraites (scripts/asl_citizen.py)
 CITIZEN_REF_SPLITS = ("train", "val")      # les signeurs « test » ne servent jamais de modele
 

@@ -403,3 +403,17 @@ Comparaison en un passage : `evaluate_judge_citizen.py --nouveaux --versions seu
 (calibration en 3 parts, 6 parts, un natif à la fois), avec en plus une mesure **sans seuil** :
 la chance qu'un geste fautif ait une p-valeur plus basse qu'un bon geste (compare les versions à
 sévérité égale). Réglage par défaut `SHORT_FOLDS` dans app_logic.py, choisi d'après cette mesure.
+
+Résultat chez Lolo (119 nouveaux signes, 1 556 bons gestes) :
+
+| calibration | faute | incertain | index | majeur | rotation | hésitation | trop petit | séparation (sans seuil) |
+|---|---|---|---|---|---|---|---|---|
+| 3 parts | 3,5 % | 9,5 % | 36 % | 30 % | 30 % | 70 % | 19 % | 71 / 67 / 68 / 89 / 61 % |
+| 6 parts | 4,2 % | 10,2 % | 41 % | 33 % | 32 % | 77 % | 22 % | identique |
+| **un natif à la fois (gardé)** | 4,7 % | 10,5 % | **42 %** | **36 %** | **34 %** | **80 %** | **24 %** | identique |
+
+`SHORT_FOLDS = "loo"` : fausses fautes sous la limite (≤ 5,3 %), meilleure détection. La
+séparation est la même pour les trois : elles ne diffèrent que par la sévérité. Pour détecter
+mieux, il faut une mesure du geste plus discriminante, pas un autre réglage. Coût : la
+construction du coach d'un signe passe d'environ 30 s à environ 1 min (une fois par signe et par
+session) ; le jugement d'une vidéo ne change pas.
