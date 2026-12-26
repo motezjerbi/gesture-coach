@@ -15,10 +15,15 @@ import torch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 HEAD_FILE = ROOT / "assets/actions_head.npz"
+CAMERA_HEAD_FILE = ROOT / "assets/actions_head_camera.npz"   # appris aussi sur des cameras fixes (train_camera.py)
 
 ACTIONS = {"manger": "manger", "boire": "boire", "telephoner": "téléphoner",
            "ecran_telephone": "regarder son téléphone", "fumer": "fumer", "lire": "lire",
            "brosser_dents": "se brosser les dents", "autre": "autre chose"}
+PHONE = "telephone"  # mode camera : appel et ecran reunis, trop difficiles a distinguer de loin
+ACTIONS_CAMERA = {**{k: v for k, v in ACTIONS.items() if k not in ("telephoner", "ecran_telephone")},
+                  PHONE: "utiliser son téléphone"}
+NAMES = {**ACTIONS, **ACTIONS_CAMERA}
 OTHER = "autre"
 UNSURE = "incertain"
 
@@ -28,6 +33,8 @@ SIZE = 224
 MAX_SIDE = 960       # les images plus grandes sont reduites (vitesse, memoire)
 STRICT = 0.8         # mode strict : moins de fausses alertes, plus de « incertain »
 CAMERA_SIDE = 1920   # mode camera : pleine resolution, sinon les personnes eloignees sont manquees
+CAMERA_THRESHOLD = 0.5
+PHONE_THRESHOLD = 0.75  # plus severe : de loin, une personne debout ressemble a quelqu'un au telephone
 CAMERA_DET_EVERY = 8 # detection plus lente, donc une fois par seconde environ
 BUDGET = 4           # personnes jugees a chaque pas ; au-dela, a tour de role (vitesse)
 DET_EVERY = 4        # detection des personnes toutes les 4 images gardees (~0,5 s)
@@ -155,6 +162,11 @@ def crop_clip(frames, box, low_height=None):
 
 
 # ---------------- modeles ----------------
+def load_head(path):
+    z = np.load(path)
+    return z["W"], z["b"], [str(c) for c in z["classes"]], float(z["seuil"])
+
+
 class ActionModel:
     def __init__(self, head=HEAD_FILE, device=None):
         from torchvision.models.detection import (FasterRCNN_MobileNet_V3_Large_320_FPN_Weights as DW,
@@ -169,8 +181,8 @@ class ActionModel:
         self.det_fine = None      # charge seulement en mode camera
         self.head = None
         if head is not None:
-            z = np.load(head)
-            self.head = (z["W"], z["b"], [str(c) for c in z["classes"]], float(z["seuil"]))
+            self.head = load_head(head)
+        self.head_camera = load_head(CAMERA_HEAD_FILE) if CAMERA_HEAD_FILE.exists() else None
 
     def fine_detector(self):
         if self.det_fine is None:
@@ -199,8 +211,8 @@ class ActionModel:
             out.append(self.net(x).float().cpu().numpy())
         return np.concatenate(out) if out else np.zeros((0, 768), np.float32)
 
-    def classify(self, emb):
-        W, b, classes, _ = self.head
+    def classify(self, emb, camera=False):
+        W, b, classes, _ = self.head_camera if camera else self.head
         z = normalize(emb) @ W.T + b
         z = np.exp(z - z.max(1, keepdims=True))
         return z / z.sum(1, keepdims=True)
@@ -210,9 +222,19 @@ def normalize(emb):
     return emb / (np.linalg.norm(emb, axis=1, keepdims=True) + 1e-8)
 
 
+def merge_phone(p, classes):
+    """Reunit « telephoner » et « ecran_telephone » en une seule classe PHONE."""
+    p = np.asarray(p)
+    two = [classes.index(c) for c in ("telephoner", "ecran_telephone")]
+    keep = [i for i in range(len(classes)) if i not in two]
+    return np.c_[p[:, keep], p[:, two].sum(1)], [classes[i] for i in keep] + [PHONE]
+
+
 def decide(p, classes, threshold):
     """Classe retenue, ou « incertain » sous le seuil."""
     i = int(np.argmax(p))
+    if classes[i] == PHONE:
+        threshold = max(threshold, PHONE_THRESHOLD)
     return classes[i] if p[i] >= threshold else UNSURE
 
 
@@ -247,6 +269,10 @@ def analyse(path, model, step=1.0, budget=BUDGET, progress=None, strict=False, c
     every = CAMERA_DET_EVERY if camera else DET_EVERY
     tracker, buf, found, last, f, last_t = Tracker(every=every), [], {}, {}, -1, 0.0
 
+    def judge(clips):
+        e = model.embed(clips)
+        return model.classify(e, camera=True) if camera else model.classify(e)
+
     def run(end):
         start = end - len(buf) + 1
         todo = []
@@ -260,7 +286,7 @@ def analyse(path, model, step=1.0, budget=BUDGET, progress=None, strict=False, c
         todo = sorted(todo, key=lambda r: (last.get(r[1], -1), -r[0]))[:budget]
         last.update((r[1], end) for r in todo)
         frames = buf + [buf[-1]] * (CLIP_LEN - len(buf))
-        for (_, tid, _), p in zip(todo, model.classify(model.embed([crop_clip(frames, b) for _, _, b in todo]))
+        for (_, tid, _), p in zip(todo, judge([crop_clip(frames, b) for _, _, b in todo])
                                   if todo else []):
             found.setdefault(tid, []).append((start / CLIP_FPS, (end + 1) / CLIP_FPS, p))
 
@@ -277,12 +303,14 @@ def analyse(path, model, step=1.0, budget=BUDGET, progress=None, strict=False, c
     if f < CLIP_LEN - 1:
         run(f)
 
-    classes, thr = model.head[2], model.head[3]
+    classes, thr = (model.head_camera if camera else model.head)[2:]
     if strict:
         thr = max(thr, STRICT)
     tracks = {}
     for tid, rows in found.items():
-        ps = smooth([r[2] for r in rows])
+        ps, names = smooth([r[2] for r in rows]), classes
+        if camera:
+            ps, names = merge_phone(ps, classes)
         out = []
         mids = [(a + b) / 2 for a, b, _ in rows]
         for i, ((a, b, _), p) in enumerate(zip(rows, ps)):
@@ -291,7 +319,7 @@ def analyse(path, model, step=1.0, budget=BUDGET, progress=None, strict=False, c
             nxt = mids[i + 1] - mids[i] if i + 1 < len(rows) else None
             lo = a if prev is None else mids[i] - prev / 2
             hi = b if nxt is None else mids[i] + nxt / 2
-            out.append((lo, hi, decide(p, classes, thr), float(p.max())))
+            out.append((lo, hi, decide(p, names, thr), float(p.max())))
         tracks[tid] = out
     return {"pistes": tracks, "suivi": tracker, "duree": (f + 1) / CLIP_FPS,
             "taille": img.shape[:2]}

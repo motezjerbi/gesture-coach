@@ -60,6 +60,6 @@ if not tracks:
 for tid, rows in tracks.items():
     b.markdown(f"**Personne {tid}**")
     for x, y, lab in A.segments([r[:3] for r in rows]):
-        b.write(f"{x:.0f} à {y:.0f} s : {A.ACTIONS.get(lab, lab)}")
+        b.write(f"{x:.0f} à {y:.0f} s : {A.NAMES.get(lab, lab)}")
 st.caption("Les personnes sont numérotées dans cette vidéo seulement, sans être identifiées. La vidéo déposée "
            "n'est pas conservée. « Incertain » : le modèle préfère ne pas répondre.")

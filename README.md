@@ -46,7 +46,7 @@ vidéo → points MediaPipe → normalisation → alignement DTW avec l'expert �
 - scripts/diagnose_recognition.py : pourquoi une vidéo est mal reconnue
 - scripts/asl_citizen.py : vraies vidéos webcam (ASL Citizen) pour mesurer et entraîner la reconnaissance
 - src/actions.py, src/action_video.py, pages/ : actions du quotidien (manger, boire, téléphoner…), voir docs/ACTIONS.md
-- scripts/reconnaitre_actions.py : actions dans une vidéo ; scripts/train_actions.py : apprentissage et mesure
+- scripts/reconnaitre_actions.py : actions dans une vidéo ; scripts/train_actions.py et train_camera.py : apprentissage et mesure (de près, caméras fixes)
 - tests/ : tests automatiques (`python -m pytest -q`)
 
 ## Vers un modèle robuste

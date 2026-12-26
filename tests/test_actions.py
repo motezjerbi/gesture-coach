@@ -18,6 +18,7 @@ class FakeModel:
     """Une personne fixe a gauche ; toujours « telephoner » a la confiance voulue."""
     def __init__(self, conf=0.9):
         self.conf, self.head = conf, (None, None, list(A.ACTIONS), 0.5)
+        self.head_camera = self.head
 
     def people(self, img, camera=False):
         return [np.array([20, 20, 100, 220], float)]
@@ -26,7 +27,7 @@ class FakeModel:
         assert all(c.shape == (A.CLIP_LEN, A.SIZE, A.SIZE, 3) for c in clips)
         return np.zeros((len(clips), 768))
 
-    def classify(self, e):
+    def classify(self, e, camera=False):
         p = np.full((len(e), len(A.ACTIONS)), (1 - self.conf) / (len(A.ACTIONS) - 1))
         p[:, list(A.ACTIONS).index("telephoner")] = self.conf
         return p
@@ -99,8 +100,9 @@ def test_mode_strict(tmp_path):
     assert A.analyse(v, FakeModel(conf=0.7), strict=True)["pistes"][1][0][2] == A.UNSURE
 
 
-def test_couche_apprise_coherente():
-    z = np.load(A.HEAD_FILE)
+@pytest.mark.parametrize("path", [A.HEAD_FILE, A.CAMERA_HEAD_FILE])
+def test_couche_apprise_coherente(path):
+    z = np.load(path)
     assert list(z["classes"]) == list(A.ACTIONS)
     assert z["W"].shape == (len(A.ACTIONS), 768) and 0 < float(z["seuil"]) < 1
 
@@ -162,3 +164,11 @@ def test_cadre_a_la_bonne_echelle_en_mode_camera(tmp_path):
     finally:
         action_video.draw = old
     assert seen[0] == pytest.approx(np.array([20, 20, 100, 220]) * 0.6)
+
+
+def test_mode_camera_reunit_les_deux_usages_du_telephone(tmp_path):
+    P, names = A.merge_phone([[0, 0, .3, .5, 0, .1, 0, .1]], list(A.ACTIONS))
+    assert A.decide(P[0], names, 0.5) == A.PHONE and P.sum() == pytest.approx(1)
+    assert A.decide([0.3, 0.7], [A.OTHER, A.PHONE], 0.5) == A.UNSURE      # seuil plus severe
+    r = A.analyse(make_video(tmp_path / "v.avi", n=90), FakeModel(), camera=True)
+    assert r["pistes"][1][0][2] == A.PHONE and A.PHONE in A.NAMES

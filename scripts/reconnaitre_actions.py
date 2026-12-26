@@ -44,7 +44,7 @@ if __name__ == "__main__":
         if not r["pistes"]:
             print("  aucune personne assez grande et visible assez longtemps")
         for tid, rows in r["pistes"].items():
-            print(f"  P{tid} : " + ", ".join(f"{x:.0f}-{y:.0f} s {A.ACTIONS.get(l, l)}"
+            print(f"  P{tid} : " + ", ".join(f"{x:.0f}-{y:.0f} s {A.NAMES.get(l, l)}"
                                             for x, y, l in A.segments([q[:3] for q in rows])))
         if not a.sans_video:
             out = action_video.write(v, r, ROOT / f"outputs/actions_{v.stem}.webm")

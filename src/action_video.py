@@ -25,7 +25,7 @@ def text_of(lab, conf):
         return "?"
     if lab == A.OTHER:
         return ""
-    return f": {A.ACTIONS[lab]} {100 * conf:.0f} %"
+    return f": {A.NAMES[lab]} {100 * conf:.0f} %"
 
 
 def draw(img, items):

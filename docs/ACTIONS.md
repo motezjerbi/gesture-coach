@@ -46,24 +46,34 @@ acteurs ayant donné leur accord. 64 séquences annotées publiées en exemple, 
 | Mode normal | 25 % | 0 | 2 | 24 | 39 | 67 |
 | Mode caméra (`--camera`) | 61 % | 15 | 61 | 60 | 81 | 75 |
 
-Actions, avec la position de la personne donnée par l'annotation :
+### Apprentissage sur caméras fixes (`scripts/train_camera.py`)
+Le mode caméra a sa propre couche (`assets/actions_head_camera.npz`), apprise sur les vidéos de près **et** sur
+MEVA : 350 appels, 300 utilisations de l'écran, 200 lectures, 350 autres activités et 515 passants, sur 24 caméras.
+Appel et écran y sont réunis en « utiliser son téléphone ». Le mode normal ne change pas.
 
-| | Extraits reconnus | Personnes différentes |
+Mesure en 6 parts : chaque caméra est jugée par une couche qui n'a vu ni cette caméra, ni le même moment. Les mêmes
+acteurs peuvent revenir à d'autres moments. Position de la personne donnée par l'annotation.
+
+| Seuils du mode caméra (0,5 ; téléphone 0,75) | Couche normale | Couche caméra |
 |---|---|---|
-| Lire | 19 sur 23 | 3 |
-| Téléphoner | 1 sur 23 | 3 |
-| Regarder son téléphone | 0 sur 20 (la moitié prise pour « lire ») | 3 |
-| Fausses alertes sur les autres activités | 4,7 % des 170 extraits | 100 |
+| Lire : trouvé / juste quand annoncé | 28 % / 87 % | 44 % / 80 % |
+| Téléphone : trouvé / juste quand annoncé | 3 % / 78 % | 14 % / 70 % |
+| Fausses alertes : personnes actives / passants | 2 % / 2 % | 3 % / 5 % |
+| Téléphone trouvé, à 5 % de fausses alertes sur les passants | 12 % | 15 % |
+| Lecture trouvée, à 5 % de fausses alertes sur les passants | 49 % | 65 % |
 
-- Très peu de personnes par action : ces chiffres donnent une tendance, pas un taux précis.
-- Quelques « fausses alertes » sont justes à l'image (un homme qui lit, un autre avec un café), mais non annotées.
+- **La lecture progresse nettement ; le téléphone reste presque toujours manqué.** Les seuils ont été choisis au vu de
+  ces mêmes mesures : chiffres un peu optimistes.
+- Sans passants dans l'apprentissage, le modèle voyait des téléphones partout dans une foule (30 % des passants).
+- Quatre fois plus d'exemples ne font passer le téléphone que de 14 à 15 %, et zoomer sur le haut du corps n'apporte que
+  1 à 4 points. La limite vient de MViT, figé et appris sur des vidéos de près : il faut le réentraîner en entier,
+  ce qui demande une carte graphique.
+- Première mesure, le 26/12, sur les 64 séquences d'exemple de MEVA (3 personnes par action) : lire 19/23,
+  téléphoner 1/23, écran 0/20. La mesure ci-dessus la remplace.
 - Manger, boire et fumer ne sont pas annotés dans MEVA : non mesurés sur caméra fixe.
-- Zoomer sur le haut du corps a été essayé : 2 sur 23 et 2 sur 20 au téléphone, plus de fausses alertes (7,6 %).
-  Non retenu.
-- Piste suivante : ajouter à l'apprentissage des exemples filmés par des caméras fixes.
 
 ## Limites
-- **Pas utilisable pour surveiller le téléphone sur caméra fixe** : voir le tableau ci-dessus.
+- **Pas utilisable pour repérer le téléphone sur caméra fixe** : voir le tableau ci-dessus.
 - Les fausses alertes sont comptées par extrait de 2 s : sur une caméra qui tourne en continu, elles s'accumulent.
 - « Boire » est appris sur des vidéos d'alcool (petits verres, bière, vin) : l'eau ou le café restent à vérifier.
 - Quand on mange et boit à la même table, les deux se confondent.
