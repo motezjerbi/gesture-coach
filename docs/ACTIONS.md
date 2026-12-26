@@ -7,6 +7,7 @@ fumer, lire, se brosser les dents, ou « autre chose ». Indépendant du coach d
 ```
 python scripts/reconnaitre_actions.py --demo          # 8 vraies vidéos téléchargées
 python scripts/reconnaitre_actions.py ma_video.mp4    # ajoutez --strict pour moins de fausses alertes
+python scripts/reconnaitre_actions.py --camera v.mp4  # caméra fixe, personnes éloignées (plus lent)
 streamlit run app.py                                  # page « Actions du quotidien » à gauche
 ```
 Sans carte graphique : environ 1 s de calcul par personne et par seconde de vidéo (4 cœurs).
@@ -36,12 +37,37 @@ téléphoner 73 %, fumer 62 %, lire 61 %.
 
 Le mode strict (0,8) est un choix rond : le tableau montre le compromis, il n'a pas été optimisé sur le test.
 
+## Vraies caméras fixes (26/12/2026)
+Mesuré sur MEVA (Kitware, https://mevadata.org, licence CC BY 4.0) : caméras fixes 1080p d'un site d'entraînement,
+acteurs ayant donné leur accord. 64 séquences annotées publiées en exemple, soit 236 extraits de 2 s sur 109 personnes.
+
+| Personnes trouvées, selon leur hauteur | Toutes | < 80 px | 80-130 | 130-200 | 200-350 | > 350 |
+|---|---|---|---|---|---|---|
+| Mode normal | 25 % | 0 | 2 | 24 | 39 | 67 |
+| Mode caméra (`--camera`) | 61 % | 15 | 61 | 60 | 81 | 75 |
+
+Actions, avec la position de la personne donnée par l'annotation :
+
+| | Extraits reconnus | Personnes différentes |
+|---|---|---|
+| Lire | 19 sur 23 | 3 |
+| Téléphoner | 1 sur 23 | 3 |
+| Regarder son téléphone | 0 sur 20 (la moitié prise pour « lire ») | 3 |
+| Fausses alertes sur les autres activités | 4,7 % des 170 extraits | 100 |
+
+- Très peu de personnes par action : ces chiffres donnent une tendance, pas un taux précis.
+- Quelques « fausses alertes » sont justes à l'image (un homme qui lit, un autre avec un café), mais non annotées.
+- Manger, boire et fumer ne sont pas annotés dans MEVA : non mesurés sur caméra fixe.
+- Zoomer sur le haut du corps a été essayé : 2 sur 23 et 2 sur 20 au téléphone, plus de fausses alertes (7,6 %).
+  Non retenu.
+- Piste suivante : ajouter à l'apprentissage des exemples filmés par des caméras fixes.
+
 ## Limites
-- **Vidéosurveillance non mesurée.** « De loin » est simulé en réduisant l'image. Une vraie caméra ajoute la vue
-  plongeante, la nuit, la compression et les gens cachés. Il faut des vidéos de ce type pour le savoir.
+- **Pas utilisable pour surveiller le téléphone sur caméra fixe** : voir le tableau ci-dessus.
 - Les fausses alertes sont comptées par extrait de 2 s : sur une caméra qui tourne en continu, elles s'accumulent.
 - « Boire » est appris sur des vidéos d'alcool (petits verres, bière, vin) : l'eau ou le café restent à vérifier.
 - Quand on mange et boit à la même table, les deux se confondent.
+- Au-delà de 4 personnes, elles sont jugées à tour de rôle : dans une foule, une action courte peut être manquée.
 - Les numéros de personne peuvent changer si quelqu'un est caché ou si le plan change.
 
 ## Droits et vie privée

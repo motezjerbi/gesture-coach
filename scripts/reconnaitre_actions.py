@@ -28,6 +28,7 @@ if __name__ == "__main__":
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--sans-video", action="store_true", help="n'ecrit pas la video annotee (plus rapide)")
     ap.add_argument("--strict", action="store_true", help="moins de fausses alertes, plus de « incertain »")
+    ap.add_argument("--camera", action="store_true", help="camera fixe, personnes eloignees (plus lent)")
     a = ap.parse_args()
     vids = list(a.videos) + (demo_videos() if a.demo else [])
     if not vids:
@@ -38,7 +39,7 @@ if __name__ == "__main__":
     (ROOT / "outputs").mkdir(exist_ok=True)
     for v in vids:
         t = time.time()
-        r = A.analyse(v, model, strict=a.strict)
+        r = A.analyse(v, model, strict=a.strict, camera=a.camera)
         print(f"\n=== {v.stem} ({r['duree']:.0f} s de video, analysee en {time.time() - t:.0f} s) ===")
         if not r["pistes"]:
             print("  aucune personne assez grande et visible assez longtemps")

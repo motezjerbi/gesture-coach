@@ -19,7 +19,7 @@ class FakeModel:
     def __init__(self, conf=0.9):
         self.conf, self.head = conf, (None, None, list(A.ACTIONS), 0.5)
 
-    def people(self, img):
+    def people(self, img, camera=False):
         return [np.array([20, 20, 100, 220], float)]
 
     def embed(self, clips):
@@ -114,3 +114,51 @@ def test_video_annotee_garde_la_duree_d_une_video_lente(tmp_path):
     while c.grab():
         n += 1
     assert n / 25 == pytest.approx(4, abs=0.3)
+
+
+class CrowdModel(FakeModel):
+    calls = 0
+
+    def people(self, img, camera=False):
+        return [np.array([50 * i, 20, 50 * i + 40, 220], float) for i in range(6)]
+
+    def embed(self, clips):
+        CrowdModel.calls += len(clips)
+        return super().embed(clips)
+
+
+def test_foule_calcul_limite_sans_trou(tmp_path):
+    CrowdModel.calls = 0
+    r = A.analyse(make_video(tmp_path / "v.avi", n=300), CrowdModel())
+    assert len(r["pistes"]) == 6
+    assert CrowdModel.calls <= 9 * A.BUDGET
+    for rows in r["pistes"].values():
+        assert len(A.segments([x[:3] for x in rows])) == 1
+
+
+def test_mode_camera(tmp_path):
+    from src import action_video
+    v = make_video(tmp_path / "v.avi", n=90, size=(1600, 900))
+    r = A.analyse(v, FakeModel(), camera=True)
+    assert r["taille"] == (900, 1600) and r["pistes"]
+    out = action_video.write(v, r, tmp_path / "o.webm")
+    assert next(A.iter_frames(out, max_side=4000))[1].shape[1] == A.MAX_SIDE
+
+
+def test_suivi_d_un_marcheur_qui_quitte_son_cadre():
+    tr = A.Tracker(every=8)
+    for k in range(6):
+        tr.update(8 * k, [[60 * k, 0, 60 * k + 40, 100], [1000, 0, 1040, 100]])
+    assert len(tr.tracks) == 2
+
+
+def test_cadre_a_la_bonne_echelle_en_mode_camera(tmp_path):
+    from src import action_video
+    v = make_video(tmp_path / "v.avi", n=60, size=(1600, 900))
+    seen, old = [], action_video.draw
+    action_video.draw = lambda img, items: seen.extend(b for _, b, _ in items) or old(img, items)
+    try:
+        action_video.write(v, A.analyse(v, FakeModel(), camera=True), tmp_path / "o.webm")
+    finally:
+        action_video.draw = old
+    assert seen[0] == pytest.approx(np.array([20, 20, 100, 220]) * 0.6)

@@ -27,6 +27,9 @@ CLIP_FPS = 7.5       # 16 images a 7,5 images/s = 2,1 s
 SIZE = 224
 MAX_SIDE = 960       # les images plus grandes sont reduites (vitesse, memoire)
 STRICT = 0.8         # mode strict : moins de fausses alertes, plus de « incertain »
+CAMERA_SIDE = 1920   # mode camera : pleine resolution, sinon les personnes eloignees sont manquees
+CAMERA_DET_EVERY = 8 # detection plus lente, donc une fois par seconde environ
+BUDGET = 4           # personnes jugees a chaque pas ; au-dela, a tour de role (vitesse)
 DET_EVERY = 4        # detection des personnes toutes les 4 images gardees (~0,5 s)
 MIN_HEIGHT = 40      # en dessous (pixels), une personne est trop petite pour etre jugee
 
@@ -68,10 +71,21 @@ def iou(a, b):
     return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)
 
 
+def near(a, b):
+    """Ressemblance de 0 a 1 entre deux boites, meme disjointes : une personne qui marche, vue de loin,
+    peut quitter son ancien cadre entre deux detections. 0 si trop loin ou de taille trop differente."""
+    ha, hb = a[3] - a[1], b[3] - b[1]
+    if min(ha, hb) < 0.6 * max(ha, hb):
+        return 0.0
+    d = np.hypot((a[0] + a[2] - b[0] - b[2]) / 2, (a[1] + a[3] - b[1] - b[3]) / 2)
+    return max(0.0, 1 - d / (0.8 * max(ha, hb)))
+
+
 @dataclass
 class Track:
     id: int
     boxes: dict = field(default_factory=dict)   # numero d'image -> boite (x1, y1, x2, y2)
+    tail: int = DET_EVERY                       # images gardees apres la derniere detection
 
     @property
     def last(self):
@@ -80,31 +94,32 @@ class Track:
     def box_at(self, f):
         """Boite a l'image f, interpolee entre deux detections ; None hors de la piste."""
         ks = sorted(self.boxes)
-        if f < ks[0] or f > ks[-1] + DET_EVERY:
+        if f < ks[0] or f > ks[-1] + self.tail:
             return None
         return np.array([np.interp(f, ks, [self.boxes[k][i] for k in ks]) for i in range(4)])
 
 
 class Tracker:
-    """Suivi simple : chaque detection prolonge la piste qui la recouvre le mieux."""
+    """Suivi simple : chaque detection prolonge la piste qui la recouvre le mieux, sinon la plus proche."""
 
-    def __init__(self, min_iou=0.3, max_gap=3 * DET_EVERY):
-        self.min_iou, self.max_gap, self.tracks = min_iou, max_gap, []
+    def __init__(self, min_iou=0.3, every=DET_EVERY):
+        self.min_iou, self.every, self.max_gap, self.tracks = min_iou, every, 3 * every, []
 
     def update(self, f, boxes):
         live = [t for t in self.tracks if f - t.last <= self.max_gap]
-        pairs = sorted(((iou(t.boxes[t.last], b), i, j) for i, t in enumerate(live)
-                        for j, b in enumerate(boxes)), reverse=True)
         ti, bj = set(), set()
-        for v, i, j in pairs:
-            if v < self.min_iou:
-                break
-            if i not in ti and j not in bj:
-                live[i].boxes[f] = np.asarray(boxes[j], float)
-                ti.add(i), bj.add(j)
+        for score, low in ((iou, self.min_iou), (near, 0.01)):
+            pairs = sorted(((score(t.boxes[t.last], b), i, j) for i, t in enumerate(live) if i not in ti
+                            for j, b in enumerate(boxes) if j not in bj), reverse=True)
+            for v, i, j in pairs:
+                if v < low:
+                    break
+                if i not in ti and j not in bj:
+                    live[i].boxes[f] = np.asarray(boxes[j], float)
+                    ti.add(i), bj.add(j)
         for j, b in enumerate(boxes):
             if j not in bj:
-                self.tracks.append(Track(len(self.tracks) + 1, {f: np.asarray(b, float)}))
+                self.tracks.append(Track(len(self.tracks) + 1, {f: np.asarray(b, float)}, self.every))
 
 
 def square(box, shape, margin=1.15):
@@ -151,15 +166,25 @@ class ActionModel:
         self.net.eval().to(self.device)
         self.det = fasterrcnn_mobilenet_v3_large_320_fpn(weights=DW.DEFAULT, progress=False)
         self.det.eval().to(self.device)
+        self.det_fine = None      # charge seulement en mode camera
         self.head = None
         if head is not None:
             z = np.load(head)
             self.head = (z["W"], z["b"], [str(c) for c in z["classes"]], float(z["seuil"]))
 
+    def fine_detector(self):
+        if self.det_fine is None:
+            from torchvision.models.detection import (FasterRCNN_MobileNet_V3_Large_FPN_Weights as W,
+                                                      fasterrcnn_mobilenet_v3_large_fpn)
+            self.det_fine = fasterrcnn_mobilenet_v3_large_fpn(weights=W.DEFAULT, progress=False,
+                                                              min_size=1080, max_size=CAMERA_SIDE)
+            self.det_fine.eval().to(self.device)
+        return self.det_fine
+
     @torch.inference_mode()
-    def people(self, img, min_score=0.6, min_height=MIN_HEIGHT):
+    def people(self, img, min_score=0.6, min_height=MIN_HEIGHT, camera=False):
         x = torch.from_numpy(img).to(self.device).permute(2, 0, 1).float() / 255
-        r = self.det([x])[0]
+        r = (self.fine_detector() if camera else self.det)([x])[0]
         ok = (r["labels"] == 1) & (r["scores"] >= min_score)
         b = r["boxes"][ok].cpu().numpy()
         return [x for x in b if x[3] - x[1] >= min_height]
@@ -212,13 +237,15 @@ def segments(rows):
 
 
 # ---------------- video complete ----------------
-def analyse(path, model, step=1.0, max_people=6, progress=None, strict=False):
+def analyse(path, model, step=1.0, budget=BUDGET, progress=None, strict=False, camera=False):
     """Suit chaque personne et reconnait son action toutes les `step` secondes.
+    camera : camera fixe avec des personnes eloignees ; analyse en pleine resolution, plus lente.
 
-    Renvoie {"pistes": {id: [(debut, fin, action, confiance)]}, "suivi": Tracker, "duree": s}."""
+    Renvoie {"pistes": {id: [(debut, fin, action, confiance)]}, "suivi": Tracker, "duree": s,
+    "taille": (hauteur, largeur) de l'image ou sont donnees les boites}."""
     hop = max(1, round(step * CLIP_FPS))
-    step = hop / CLIP_FPS          # duree exacte, sinon de petits trous separent les segments
-    tracker, buf, found, f, last_t = Tracker(), [], {}, -1, 0.0
+    every = CAMERA_DET_EVERY if camera else DET_EVERY
+    tracker, buf, found, last, f, last_t = Tracker(every=every), [], {}, {}, -1, 0.0
 
     def run(end):
         start = end - len(buf) + 1
@@ -229,15 +256,17 @@ def analyse(path, model, step=1.0, max_people=6, progress=None, strict=False):
                 bs = np.array(bs)
                 box = np.r_[bs[:, :2].min(0), bs[:, 2:].max(0)]
                 todo.append((np.median(bs[:, 3] - bs[:, 1]), t.id, box))
-        todo = sorted(todo, key=lambda r: -r[0])[:max_people]
+        # d'abord les personnes jugees il y a le plus longtemps (ou jamais), puis les plus grandes
+        todo = sorted(todo, key=lambda r: (last.get(r[1], -1), -r[0]))[:budget]
+        last.update((r[1], end) for r in todo)
         frames = buf + [buf[-1]] * (CLIP_LEN - len(buf))
         for (_, tid, _), p in zip(todo, model.classify(model.embed([crop_clip(frames, b) for _, _, b in todo]))
                                   if todo else []):
             found.setdefault(tid, []).append((start / CLIP_FPS, (end + 1) / CLIP_FPS, p))
 
-    for f, (last_t, img) in enumerate(iter_frames(path)):
-        if f % DET_EVERY == 0:
-            tracker.update(f, model.people(img))
+    for f, (last_t, img) in enumerate(iter_frames(path, max_side=CAMERA_SIDE if camera else MAX_SIDE)):
+        if f % every == 0:
+            tracker.update(f, model.people(img, camera=True) if camera else model.people(img))
         buf = (buf + [img])[-CLIP_LEN:]
         if f >= CLIP_LEN - 1 and (f - CLIP_LEN + 1) % hop == 0:
             run(f)
@@ -255,11 +284,14 @@ def analyse(path, model, step=1.0, max_people=6, progress=None, strict=False):
     for tid, rows in found.items():
         ps = smooth([r[2] for r in rows])
         out = []
+        mids = [(a + b) / 2 for a, b, _ in rows]
         for i, ((a, b, _), p) in enumerate(zip(rows, ps)):
-            # chaque extrait compte pour l'intervalle autour de son centre
-            mid = (a + b) / 2
-            lo = a if i == 0 else mid - step / 2
-            hi = b if i == len(rows) - 1 else mid + step / 2
+            # chaque extrait compte jusqu'a mi-chemin du suivant de la meme personne
+            prev = mids[i] - mids[i - 1] if i else None
+            nxt = mids[i + 1] - mids[i] if i + 1 < len(rows) else None
+            lo = a if prev is None else mids[i] - prev / 2
+            hi = b if nxt is None else mids[i] + nxt / 2
             out.append((lo, hi, decide(p, classes, thr), float(p.max())))
         tracks[tid] = out
-    return {"pistes": tracks, "suivi": tracker, "duree": (f + 1) / CLIP_FPS}
+    return {"pistes": tracks, "suivi": tracker, "duree": (f + 1) / CLIP_FPS,
+            "taille": img.shape[:2]}
