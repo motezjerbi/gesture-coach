@@ -66,7 +66,7 @@ def candidates(repo, vids, rng):
     return out
 
 
-def scenes(repo, vids, rng):
+def scenes(repo, vids, rng, total=SCENES):
     """Moments ou il y a de l'activite, avec les boites des personnes au telephone ou en train de lire (a exclure).
 
     Sans ces passants, les seuls « autre » appris sont des gens qui bougent (porte, voiture...), et toute
@@ -77,9 +77,9 @@ def scenes(repo, vids, rng):
         n = os.path.basename(fs[x])[:-len(".activities.yml")]
         if n in vids:
             by[n.split(".")[-1]].append((fs[x], n))
-    while len(out) < SCENES and any(by.values()):
+    while len(out) < total and any(by.values()):
         for c in sorted(by):
-            if not by[c] or len(out) >= SCENES:
+            if not by[c] or len(out) >= total:
                 continue
             f, n = by[c].pop()
             txt = open(f).read()
@@ -99,7 +99,8 @@ def scenes(repo, vids, rng):
     return out
 
 
-def prepare(data):
+def prepare(data, want=WANT, total=SCENES, repeat=None):
+    """repeat : {action: n}, prend jusqu'a n moments differents d'une meme action (toutes rares dans MEVA)."""
     repo = data / "repo"
     if not repo.exists():
         data.mkdir(parents=True, exist_ok=True)
@@ -110,10 +111,11 @@ def prepare(data):
     rng, vids = np.random.default_rng(0), list_videos()
     pick = []
     for lab, rows in candidates(repo, vids, rng).items():
+        rows = rows * (repeat or {}).get(lab, 1)
         by, got = collections.defaultdict(list), []
         for x in rng.permutation(len(rows)):
             by[rows[x][1].split(".")[-1]].append(rows[x])
-        n = WANT[lab] * (3 if lab == "autre" else 1.25)       # marge : certains extraits seront ecartes
+        n = want[lab] * (3 if lab == "autre" else 1.25)       # marge : certains extraits seront ecartes
         while len(got) < n and any(by.values()):               # tour de role entre cameras
             got += [by[c].pop() for c in sorted(by) if by[c]]
         pick += [(lab,) + g for g in got]
@@ -144,18 +146,46 @@ def prepare(data):
                 out.append(dict(video=n, key=vids[n], cam=n.split(".")[-1], label=lab, start=st, boxes=boxes))
     fin = []
     for o in out:
-        if count[o["label"]] < WANT[o["label"]]:
+        if count[o["label"]] < want[o["label"]]:
             count[o["label"]] += 1
             fin.append(o)
     rng.shuffle(fin)
     (data / "extraits.json").write_text(json.dumps(fin))
-    sc = scenes(repo, vids, np.random.default_rng(1))
+    sc = scenes(repo, vids, np.random.default_rng(1), total)
     (data / "scenes.json").write_text(json.dumps(sc))
     print(len(fin), "extraits :", dict(count), "|", len(sc), "scenes de passants")
 
 
-def bystanders(fr, ban, model, rng, n=3):
-    """Extraits de n personnes au plus, trouvees par le detecteur, hors de celles a exclure."""
+@functools.lru_cache(None)
+def size(cam, key):
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
+                        BUCKET + key], capture_output=True, text=True, check=True).stdout
+    return tuple(map(int, r.strip().split(",")[:2]))
+
+
+SIZES = {}
+
+
+def frames(j):
+    """Les CLIP_LEN images d'un extrait, lues par requetes partielles ; None apres trois echecs."""
+    if j["cam"] not in SIZES:
+        SIZES[j["cam"]] = size(j["cam"], j["key"])
+    w, h = SIZES[j["cam"]]
+    for _ in range(3):
+        try:
+            r = subprocess.run(["ffmpeg", "-v", "error", "-threads", "1", "-ss", f"{j['start'] / 30:.3f}", "-i",
+                                BUCKET + j["key"], "-vf", "select='not(mod(n,4))'", "-vsync", "0", "-frames:v",
+                                str(A.CLIP_LEN), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                               capture_output=True, timeout=120).stdout
+        except subprocess.TimeoutExpired:
+            continue
+        if len(r) == A.CLIP_LEN * w * h * 3:
+            return list(np.frombuffer(r, np.uint8).reshape(A.CLIP_LEN, h, w, 3))
+    return None
+
+
+def find_bystanders(fr, ban, model, rng, n=3):
+    """Boites de n personnes au plus, trouvees par le detecteur, hors de celles a exclure."""
     tr = A.Tracker(every=A.CLIP_LEN - 1)
     for f in (0, A.CLIP_LEN - 1):
         tr.update(f, model.people(fr[f], camera=True))
@@ -165,34 +195,17 @@ def bystanders(fr, ban, model, rng, n=3):
         b = np.r_[b[:, :2].min(0), b[:, 2:].max(0)]
         if len(t.boxes) == 2 and b[3] - b[1] >= 60 and all(A.iou(b, x) < 0.05 for x in ban):
             boxes.append(b)
-    return [A.crop_clip(fr, boxes[i]) for i in rng.permutation(len(boxes))[:n]]
+    return [boxes[i] for i in rng.permutation(len(boxes))[:n]]
+
+
+def bystanders(fr, ban, model, rng, n=3):
+    return [A.crop_clip(fr, b) for b in find_bystanders(fr, ban, model, rng, n)]
 
 
 def extract(data):
     J, d = json.loads((data / "extraits.json").read_text()), data / "descriptions"
     S, ds = json.loads((data / "scenes.json").read_text()), data / "passants"
     d.mkdir(exist_ok=True), ds.mkdir(exist_ok=True)
-
-    @functools.lru_cache(None)
-    def size(cam):
-        key = next(j["key"] for j in J + S if j["cam"] == cam)
-        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
-                            BUCKET + key], capture_output=True, text=True, check=True).stdout
-        return tuple(map(int, r.strip().split(",")[:2]))
-
-    def frames(j):
-        w, h = size(j["cam"])
-        for _ in range(3):
-            try:
-                r = subprocess.run(["ffmpeg", "-v", "error", "-threads", "1", "-ss", f"{j['start'] / 30:.3f}", "-i",
-                                    BUCKET + j["key"], "-vf", "select='not(mod(n,4))'", "-vsync", "0", "-frames:v",
-                                    str(A.CLIP_LEN), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                                   capture_output=True, timeout=120).stdout
-            except subprocess.TimeoutExpired:
-                continue
-            if len(r) == A.CLIP_LEN * w * h * 3:
-                return list(np.frombuffer(r, np.uint8).reshape(A.CLIP_LEN, h, w, 3))
-        return None
 
     def fetch(k):
         fr = frames(J[k])
@@ -220,12 +233,17 @@ def extract(data):
 
 
 def report(P, y, classes, title, passant):
+    """Chaque groupe de test est juge par une couche qui n'a vu que la moitie des moments : plutot pessimiste."""
     i, o = classes.index("lire"), classes.index(A.OTHER)
     t, s = classes.index("telephoner"), classes.index("ecran_telephone")
     pr, ph = P.argmax(1), np.isin(y, [t, s])
     print(f"\n{title}\n  meilleure reponse : telephoner {100 * (pr == t)[y == t].mean():.0f} %, ecran "
           f"{100 * (pr == s)[y == s].mean():.0f} %, lire {100 * (pr == i)[y == i].mean():.0f} %")
     M, names = A.merge_phone(P, classes)
+    phone, read = M[:, names.index(A.PHONE)], M[:, names.index("lire")]
+    a, l = np.quantile(phone[passant], 0.95), np.quantile(read[passant], 0.95)
+    print(f"  a 5 % de fausses alertes sur les passants : telephone trouve {100 * (phone[ph] > a).mean():.0f} %, "
+          f"lire {100 * (read[y == i] > l).mean():.0f} %")
     for thr in (A.CAMERA_THRESHOLD, A.STRICT):
         lab = np.array([A.decide(p, names, thr) for p in M])
         a, l = lab == A.PHONE, lab == "lire"
@@ -233,6 +251,14 @@ def report(P, y, classes, title, passant):
               f"| lire trouve {100 * l[y == i].mean():.0f} %, juste {100 * (y == i)[l].mean():.0f} % | fausses alertes "
               f"{100 * np.mean([x not in (A.OTHER, A.UNSURE) for x in lab[(y == o) & ~passant]]):.0f} % des actifs, "
               f"{100 * np.mean([x not in (A.OTHER, A.UNSURE) for x in lab[passant]]):.0f} % des {passant.sum()} passants")
+
+
+def make_folds(cam, n=FOLDS):
+    """Groupes de cameras, de tailles proches."""
+    cam, out = np.asarray(cam), [[] for _ in range(n)]
+    for c in sorted(set(cam), key=lambda c: (-(cam == c).sum(), c)):
+        min(out, key=lambda f: sum((cam == q).sum() for q in f)).append(c)
+    return out
 
 
 def train(data, cache, out):
@@ -259,14 +285,13 @@ def train(data, cache, out):
     val = split == "val"
     tr = ~val & ~np.isin(vid, vid[val])
     KX, KY = kx[tr].reshape(-1, 768), np.repeat(ky[tr], 2)
-    folds = [[] for _ in range(FOLDS)]
-    for c in sorted(set(cam), key=lambda c: (-(cam == c).sum(), c)):
-        min(folds, key=lambda f: sum((cam == q).sum() for q in f)).append(c)
     P = np.zeros((len(y), len(classes)))
-    for f in folds:                                            # jamais la meme camera, ni le meme moment
-        te = np.isin(cam, f)
-        t = ~te & ~np.isin(slot, slot[te])
-        P[te] = proba(X[te], *fit(np.r_[KX, X[t]], np.r_[KY, y[t]], len(classes), LAMBDA))
+    halves = {q: h for q, h in zip(sorted(set(slot)), np.random.default_rng(0).integers(2, size=len(set(slot))))}
+    half = np.array([halves[q] for q in slot])
+    for f in make_folds(cam):                    # jamais la meme camera, ni le meme moment (filme par plusieurs)
+        for h in (0, 1):
+            te, t = np.isin(cam, f) & (half == h), ~np.isin(cam, f) & (half != h)
+            P[te] = proba(X[te], *fit(np.r_[KX, X[t]], np.r_[KY, y[t]], len(classes), LAMBDA))
     old = np.load(A.HEAD_FILE)
     report(proba(X, old["W"], old["b"]), y, classes, f"Couche du mode normal, {len(y)} extraits de cameras fixes", passant)
     report(P, y, classes, "Couche camera, cameras jamais vues a l'apprentissage", passant)

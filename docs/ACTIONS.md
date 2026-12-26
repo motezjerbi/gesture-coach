@@ -51,26 +51,36 @@ Le mode caméra a sa propre couche (`assets/actions_head_camera.npz`), apprise s
 MEVA : 350 appels, 300 utilisations de l'écran, 200 lectures, 350 autres activités et 515 passants, sur 24 caméras.
 Appel et écran y sont réunis en « utiliser son téléphone ». Le mode normal ne change pas.
 
-Mesure en 6 parts : chaque caméra est jugée par une couche qui n'a vu ni cette caméra, ni le même moment. Les mêmes
-acteurs peuvent revenir à d'autres moments. Position de la personne donnée par l'annotation.
+Mesure croisée : chaque caméra est jugée par une couche qui n'a vu ni cette caméra, ni les mêmes moments (un même
+moment est filmé par plusieurs caméras). Cette couche n'apprend que sur la moitié des moments. Les mêmes acteurs
+peuvent revenir à d'autres moments. Position de la personne donnée par l'annotation.
 
-| Seuils du mode caméra (0,5 ; téléphone 0,75) | Couche normale | Couche caméra |
+| | Couche normale | Couche caméra |
 |---|---|---|
-| Lire : trouvé / juste quand annoncé | 28 % / 87 % | 44 % / 80 % |
-| Téléphone : trouvé / juste quand annoncé | 3 % / 78 % | 14 % / 70 % |
-| Fausses alertes : personnes actives / passants | 2 % / 2 % | 3 % / 5 % |
-| Téléphone trouvé, à 5 % de fausses alertes sur les passants | 12 % | 15 % |
-| Lecture trouvée, à 5 % de fausses alertes sur les passants | 49 % | 65 % |
+| Lecture trouvée, à 5 % de fausses alertes sur les passants | 49 % | 68 % |
+| Téléphone trouvé, à 5 % de fausses alertes sur les passants | 12 % | 23 % |
+| Aux seuils du mode caméra (0,5 ; téléphone 0,75) : lecture trouvée / juste | 28 % / 87 % | 57 % / 73 % |
+| Aux mêmes seuils : téléphone trouvé / juste | 3 % / 78 % | 25 % / 75 % |
+| Aux mêmes seuils : fausses alertes, personnes actives / passants | 2 % / 2 % | 7 % / 9 % |
 
-- **La lecture progresse nettement ; le téléphone reste presque toujours manqué.** Les seuils ont été choisis au vu de
-  ces mêmes mesures : chiffres un peu optimistes.
+- **La lecture progresse nettement ; le téléphone double, mais trois sur quatre sont encore manqués.**
+- Correction : une première version de cette mesure annonçait 15 % pour le téléphone et 65 % pour la lecture. Elle
+  écartait trop d'exemples de l'apprentissage. La couche livrée, elle, n'a pas changé.
 - Sans passants dans l'apprentissage, le modèle voyait des téléphones partout dans une foule (30 % des passants).
-- Quatre fois plus d'exemples ne font passer le téléphone que de 14 à 15 %, et zoomer sur le haut du corps n'apporte que
-  1 à 4 points. La limite vient de MViT, figé et appris sur des vidéos de près : il faut le réentraîner en entier,
-  ce qui demande une carte graphique.
+- Quatre fois plus d'exemples font passer le téléphone de 20 à 23 % seulement, et zoomer sur le haut du corps apporte
+  1 à 4 points. MViT, figé et appris de près, semble être la limite : d'où l'entraînement complet ci-dessous.
 - Première mesure, le 26/12, sur les 64 séquences d'exemple de MEVA (3 personnes par action) : lire 19/23,
   téléphoner 1/23, écran 0/20. La mesure ci-dessus la remplace.
 - Manger, boire et fumer ne sont pas annotés dans MEVA : non mesurés sur caméra fixe.
+
+### Entraînement complet sur carte graphique (`scripts/train_gpu.py`)
+Réentraîne tout MViT sur environ 4 000 extraits de caméras, des passants et les vidéos de près. Test sur 9 caméras et
+2 jours jamais vus, avec la méthode précédente comme référence sur les mêmes extraits. Pas encore lancé. Avec Kaggle :
+```
+python scripts/kaggle_gpu.py envoyer      # demarre
+python scripts/kaggle_gpu.py etat
+python scripts/kaggle_gpu.py recuperer    # resultats et modele dans models/gpu/
+```
 
 ## Limites
 - **Pas utilisable pour repérer le téléphone sur caméra fixe** : voir le tableau ci-dessus.
