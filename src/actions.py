@@ -37,8 +37,12 @@ STRICT = 0.8         # mode strict : moins de fausses alertes, plus de « incert
 CAMERA_SIDE = 1920   # mode camera : pleine resolution, sinon les personnes eloignees sont manquees
 CAMERA_THRESHOLD = 0.5
 PHONE_THRESHOLD = 0.75  # plus severe : de loin, une personne debout ressemble a quelqu'un au telephone
-CAMERA_DET_EVERY = 8 # detection plus lente, donc une fois par seconde environ
+YOLOX_URL = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx"  # Apache 2.0, 36 Mo
+YOLOX_SHA = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
+YOLOX_SIDE = 1280
+YOLOX_SCORE = 0.2    # bas : garde les personnes assises ou cachees ; une detection isolee n'est jamais jugee
 BUDGET = 4           # personnes jugees a chaque pas ; au-dela, a tour de role (vitesse)
+EVERYONE_STEP = 2.0  # option « tout le monde » : chaque personne est jugee toutes les 2 s, quel qu'en soit le nombre
 DET_EVERY = 4        # detection des personnes toutes les 4 images gardees (~0,5 s)
 MIN_HEIGHT = 40      # en dessous (pixels), une personne est trop petite pour etre jugee
 
@@ -88,6 +92,46 @@ def near(a, b):
         return 0.0
     d = np.hypot((a[0] + a[2] - b[0] - b[2]) / 2, (a[1] + a[3] - b[1] - b[3]) / 2)
     return max(0.0, 1 - d / (0.8 * max(ha, hb)))
+
+
+class YoloX:
+    """Detecteur du mode camera : YOLOX-s execute par OpenCV, sans autre bibliotheque."""
+
+    def __init__(self, path=None):
+        if path is None:
+            path = pathlib.Path(torch.hub.get_dir()) / "checkpoints/yolox_s.onnx"
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                torch.hub.download_url_to_file(YOLOX_URL, str(path), hash_prefix=YOLOX_SHA, progress=False)
+        self.net = cv2.dnn.readNetFromONNX(str(path))
+
+    def __call__(self, img, min_score=YOLOX_SCORE):
+        """Image RGB -> boites (N, 4) des personnes, en pixels de l'image."""
+        k = min(1, YOLOX_SIDE / max(img.shape[:2]))
+        small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else img
+        h, w = small.shape[:2]
+        x = np.full((-(-h // 32) * 32, -(-w // 32) * 32, 3), 114, np.float32)
+        x[:h, :w] = small[:, :, ::-1]                # YOLOX attend du BGR de 0 a 255
+        self.net.setInput(x.transpose(2, 0, 1)[None])
+        return yolox_people(self.net.forward()[0], x.shape[:2], min_score) / k
+
+
+def yolox_people(out, shape, min_score, overlap=0.65):
+    """Sortie brute de YOLOX -> boites des personnes, sans doublons."""
+    grid, step = [], []
+    for s in (8, 16, 32):
+        y, x = np.mgrid[:shape[0] // s, :shape[1] // s]
+        grid.append(np.c_[x.ravel(), y.ravel()])
+        step.append(np.full((x.size, 1), s))
+    score = out[:, 4] * out[:, 5]                    # classe 0 : personne
+    ok = score > min_score
+    grid, step, out, score = np.concatenate(grid)[ok], np.concatenate(step)[ok], out[ok], score[ok]
+    if not len(out):
+        return np.zeros((0, 4))
+    size = np.exp(out[:, 2:4]) * step
+    a = (out[:, :2] + grid) * step - size / 2
+    keep = cv2.dnn.NMSBoxes(np.c_[a, size].tolist(), score.tolist(), min_score, overlap)
+    return np.c_[a, a + size][np.array(keep, int).ravel()]
 
 
 @dataclass
@@ -212,17 +256,15 @@ class ActionModel:
 
     def fine_detector(self):
         if self.det_fine is None:
-            from torchvision.models.detection import (FasterRCNN_MobileNet_V3_Large_FPN_Weights as W,
-                                                      fasterrcnn_mobilenet_v3_large_fpn)
-            self.det_fine = fasterrcnn_mobilenet_v3_large_fpn(weights=W.DEFAULT, progress=False,
-                                                              min_size=1080, max_size=CAMERA_SIDE)
-            self.det_fine.eval().to(self.device)
+            self.det_fine = YoloX()
         return self.det_fine
 
     @torch.inference_mode()
     def people(self, img, min_score=0.6, min_height=MIN_HEIGHT, camera=False):
+        if camera:
+            return [b for b in self.fine_detector()(img) if b[3] - b[1] >= min_height]
         x = torch.from_numpy(img).to(self.device).permute(2, 0, 1).float() / 255
-        r = (self.fine_detector() if camera else self.det)([x])[0]
+        r = self.det([x])[0]
         ok = (r["labels"] == 1) & (r["scores"] >= min_score)
         b = r["boxes"][ok].cpu().numpy()
         return [x for x in b if x[3] - x[1] >= min_height]
@@ -285,14 +327,18 @@ def segments(rows):
 
 
 # ---------------- video complete ----------------
-def analyse(path, model, step=1.0, budget=BUDGET, progress=None, strict=False, camera=False):
+def analyse(path, model, step=1.0, budget=BUDGET, progress=None, strict=False, camera=False,
+            everyone=False):
     """Suit chaque personne et reconnait son action toutes les `step` secondes.
     camera : camera fixe avec des personnes eloignees ; analyse en pleine resolution, plus lente.
+    everyone : juge tout le monde, meme dans une foule ; `step` et `budget` sont alors ignores. Lent.
 
     Renvoie {"pistes": {id: [(debut, fin, action, confiance)]}, "suivi": Tracker, "duree": s,
     "taille": (hauteur, largeur) de l'image ou sont donnees les boites}."""
+    if everyone:
+        step, budget = EVERYONE_STEP, None
     hop = max(1, round(step * CLIP_FPS))
-    every = CAMERA_DET_EVERY if camera else DET_EVERY
+    every = DET_EVERY
     tracker, buf, found, last, f, last_t = Tracker(every=every), [], {}, {}, -1, 0.0
 
     def judge(clips):

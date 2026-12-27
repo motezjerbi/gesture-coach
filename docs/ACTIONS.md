@@ -8,12 +8,13 @@ fumer, lire, se brosser les dents, ou « autre chose ». Indépendant du coach d
 python scripts/reconnaitre_actions.py --demo          # 8 vraies vidéos téléchargées
 python scripts/reconnaitre_actions.py ma_video.mp4    # ajoutez --strict pour moins de fausses alertes
 python scripts/reconnaitre_actions.py --camera v.mp4  # caméra fixe, personnes éloignées (plus lent)
+python scripts/reconnaitre_actions.py --camera --foule v.mp4  # examine tout le monde, bien plus lent
 streamlit run app.py                                  # page « Actions du quotidien » à gauche
 ```
 Sans carte graphique : environ 1 s de calcul par personne et par seconde de vidéo (4 cœurs).
 
 ## Comment ça marche
-1. Détection des personnes (Faster R-CNN MobileNet, torchvision), puis suivi par recouvrement des cadres.
+1. Détection des personnes (Faster R-CNN MobileNet ; YOLOX-s en mode caméra), puis suivi par recouvrement des cadres.
 2. Pour chaque personne, un extrait de 2,1 s (16 images) toutes les secondes environ.
 3. MViT v2, déjà entraîné sur Kinetics-400, décrit l'extrait. Il n'est pas modifié (sauf modèle réentraîné, voir plus bas).
 4. Une couche linéaire apprise ici (`assets/actions_head.npz`, 26 Ko) choisit l'action.
@@ -44,7 +45,7 @@ acteurs ayant donné leur accord. 64 séquences annotées publiées en exemple, 
 | Personnes trouvées, selon leur hauteur | Toutes | < 80 px | 80-130 | 130-200 | 200-350 | > 350 |
 |---|---|---|---|---|---|---|
 | Mode normal | 25 % | 0 | 2 | 24 | 39 | 67 |
-| Mode caméra (`--camera`) | 61 % | 15 | 61 | 60 | 81 | 75 |
+| Mode caméra d'alors (avant YOLOX-s) | 61 % | 15 | 61 | 60 | 81 | 75 |
 
 ### Apprentissage sur caméras fixes (`scripts/train_camera.py`)
 Le mode caméra a sa propre couche (`assets/actions_head_camera.npz`), apprise sur les vidéos de près **et** sur
@@ -104,16 +105,31 @@ L'application garde plutôt les seuils fixés **avant** cet entraînement (0,5 ;
 Le choix « haut du corps » plutôt que « corps entier » (54 % de téléphones au même seuil) a été fait sur ce test.
 De près, au seuil de 0,53, les fausses alertes sur « autre » restent à 19 % (9 % en mode strict).
 
-**Chaîne complète**, avec notre propre détection des personnes, sur 44 vidéos de 6 s de ces caméras : téléphone trouvé
-**7 fois sur 20**, lecture **1 fois sur 10**, et 5 passants sur 57 avec une fausse alerte. L'écart avec le tableau vient
-surtout des personnes mal détectées (assises, masquées) ou pas encore jugées dans une foule. Petit échantillon.
+### Chaîne complète, avec notre propre détection des personnes (27/12/2026)
+44 vidéos de 6 s des mêmes caméras de test : 20 téléphones, 10 lectures, 14 scènes de passants. Petit échantillon.
+
+| | Ancien détecteur | YOLOX-s | YOLOX-s et option « Foule » (`--foule`) |
+|---|---|---|---|
+| Personne annotée bien suivie (sur 30) | 23 | 27 | 27 |
+| ... et jugée au moment annoté | 21 | 21 | 27 |
+| Téléphone trouvé au moment annoté (sur 20) | 7 | 6 | 6 |
+| Lecture trouvée au moment annoté (sur 10) | 1 | 1 | 5 |
+| Passants avec au moins une fausse alerte | 5 sur 57 | 4 sur 61 | 9 sur 76 |
+| Calcul par seconde de vidéo, foule / 5 personnes (4 cœurs) | 3,9 / 2,0 s | 3,2 / 1,6 s | 7,5 / 1,5 s |
+
+- Le mode caméra utilise YOLOX-s (Megvii, licence Apache 2.0, 36 Mo téléchargés à la première utilisation) avec OpenCV.
+  Choisi sur 147 images d'autres caméras et d'autres jours : 83 % des personnes trouvées contre 71 %, 4 fois plus vite.
+- Dans une foule, la perte venait surtout des personnes pas encore examinées (4 par seconde). `--foule` examine tout le
+  monde toutes les 2 s : utile pour la lecture, mais plus lent, et plus de personnes jugées donne plus de fausses alertes.
+- Le téléphone ne progresse pas : la limite est maintenant la reconnaissance elle-même, pas le repérage.
+- Agrandir les cadres du détecteur, plus étroits que les cadres annotés, n'apporte rien (140 extraits).
 
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ deux téléphones sur trois sont encore manqués.
 - Les fausses alertes sont comptées par extrait de 2 s : sur une caméra qui tourne en continu, elles s'accumulent.
 - « Boire » est appris sur des vidéos d'alcool (petits verres, bière, vin) : l'eau ou le café restent à vérifier.
 - Quand on mange et boit à la même table, les deux se confondent.
-- Au-delà de 4 personnes, elles sont jugées à tour de rôle : dans une foule, une action courte peut être manquée.
+- Au-delà de 4 personnes, elles sont jugées à tour de rôle : une action courte peut être manquée, sauf avec `--foule`.
 - Les numéros de personne peuvent changer si quelqu'un est caché ou si le plan change.
 
 ## Droits et vie privée

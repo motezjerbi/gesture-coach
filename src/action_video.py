@@ -4,12 +4,17 @@ import os
 import pathlib
 
 import cv2
+import matplotlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from src import actions as A
 
 COLORS = [(230, 120, 30), (40, 130, 220), (30, 160, 110), (200, 80, 160), (150, 110, 230), (200, 160, 30)]
+
+
+# police fournie avec matplotlib : celle de Pillow n'a pas les lettres accentuees
+FONT = pathlib.Path(matplotlib.get_data_path()) / "fonts/ttf/DejaVuSans.ttf"
 
 
 def label_at(rows, t):
@@ -32,7 +37,7 @@ def draw(img, items):
     """items : [(numero, boite, texte)]"""
     im = Image.fromarray(img)
     d = ImageDraw.Draw(im)
-    font = ImageFont.load_default(max(14, img.shape[0] // 28))
+    font = ImageFont.truetype(str(FONT), max(14, img.shape[0] // 30))
     for tid, box, txt in items:
         col = COLORS[(tid - 1) % len(COLORS)]
         x1, y1, x2, y2 = [float(v) for v in box]

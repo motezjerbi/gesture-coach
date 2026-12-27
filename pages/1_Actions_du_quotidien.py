@@ -28,12 +28,13 @@ samples = {f"{A.ACTIONS[p.parent.name]} (vidéo {i})": p
 pick = st.selectbox("Ou une vidéo d'essai", ["—"] + list(samples)) if samples else "—"
 strict = st.checkbox("Mode strict : moins de fausses alertes, plus de « incertain »")
 camera = st.checkbox("Caméra fixe : personnes éloignées (plus lent)")
+everyone = st.checkbox("Foule : examiner tout le monde (bien plus lent au-delà de 4 personnes)")
 if up is None and pick == "—":
     if not samples:
         st.info("Pas de vidéo ? `python scripts/reconnaitre_actions.py --demo` en télécharge huit.")
     st.stop()
 
-key = ((up.name, up.size) if up else pick, strict, camera)
+key = ((up.name, up.size) if up else pick, strict, camera, everyone)
 if st.session_state.get("actions_key") != key:
     with tempfile.TemporaryDirectory() as d:
         if up:
@@ -44,7 +45,8 @@ if st.session_state.get("actions_key") != key:
         note = st.empty()
         try:
             with st.spinner("Analyse en cours…"):
-                res = A.analyse(src, get_model(), strict=strict, camera=camera, progress=lambda t: note.caption(f"{t:.0f} s de vidéo analysées"))
+                res = A.analyse(src, get_model(), strict=strict, camera=camera, everyone=everyone,
+                                progress=lambda t: note.caption(f"{t:.0f} s de vidéo analysées"))
                 movie = action_video.write(src, res, pathlib.Path(d) / "out.webm").read_bytes()
         except ValueError as e:
             st.error(f"Vidéo illisible : {e}")

@@ -205,3 +205,29 @@ def test_chargement_du_modele_reentraine(tmp_path):
         want = whole.head.eval()(whole.corps(x)).softmax(1).numpy()
         got = m.classify(m.net.corps(x).numpy())
     assert got == pytest.approx(want, abs=0.02) and m.head[2] == list(A.ACTIONS)
+
+
+def test_etiquette_garde_ses_accents():
+    from PIL import ImageFont
+    from src import action_video
+    font = ImageFont.truetype(str(action_video.FONT), 20)
+    masks = {c: bytes(font.getmask(c)) for c in "éèàçî\ufffe"}      # \ufffe : lettre absente, donc carre
+    assert len(set(masks.values())) == len(masks)
+
+
+def test_sortie_du_detecteur_camera():
+    """Deux cadres superposes de la meme personne, un objet qui n'est pas une personne, une personne peu sure."""
+    out = np.zeros((8 * 8 + 4 * 4 + 2 * 2, 85), np.float32)          # image 64 x 64
+    for i, score, person in ((9, .9, 1), (10, .8, 1), (30, .9, 0), (60, .1, 1)):
+        out[i, 2:4], out[i, 4], out[i, 5] = np.log([3, 4]), score, person
+    out[10, 0] = -1                                                   # meme centre que le premier
+    b = A.yolox_people(out, (64, 64), 0.2)
+    assert b.tolist() == pytest.approx(np.array([[-4, -8, 20, 24]])) if len(b) == 1 else False
+    assert A.yolox_people(out * 0, (64, 64), 0.2).shape == (0, 4)
+
+
+def test_option_foule_juge_tout_le_monde(tmp_path):
+    v = make_video(tmp_path / "v.avi", n=300)
+    r = A.analyse(v, CrowdModel(), everyone=True)
+    assert len(r["pistes"]) == 6
+    assert all(rows[0][0] == 0 and rows[-1][1] >= r["duree"] - A.EVERYONE_STEP for rows in r["pistes"].values())
