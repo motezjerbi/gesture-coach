@@ -2,6 +2,7 @@
 
     python scripts/kaggle_gpu.py envoyer      # demarre (plusieurs heures, PC eteint possible)
     python scripts/kaggle_gpu.py etat         # ou en est-il ?
+    python scripts/kaggle_gpu.py annuler      # retire l'envoi tant qu'il attend dans la file de Kaggle
     python scripts/kaggle_gpu.py recuperer    # a la fin : resultats et modele dans models/gpu2/
 
 Il faut la cle ~/.kaggle/kaggle.json et un compte Kaggle au numero de telephone verifie.
@@ -55,6 +56,14 @@ def main(cmd):
         return code
     if cmd == "etat":
         return kaggle("kernels", "status", ref)
+    if cmd == "annuler":
+        # l'API ne sait pas arreter une attente : on supprime le carnet, vide tant qu'il n'a pas demarre
+        r = subprocess.run([sys.executable, "-m", "kaggle", "kernels", "status", ref], capture_output=True, text=True)
+        print((r.stdout + r.stderr).strip())
+        if "QUEUED" not in r.stdout.upper():
+            print("\nRien n'est supprime : l'entrainement n'attend pas dans la file.")
+            return 1
+        return kaggle("kernels", "delete", ref, "--yes")
     if cmd == "recuperer":
         OUT.mkdir(parents=True, exist_ok=True)
         code = kaggle("kernels", "output", ref, "-p", str(OUT), "-o")

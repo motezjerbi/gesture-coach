@@ -131,6 +131,10 @@ python scripts/kaggle_gpu.py envoyer      # demarre
 python scripts/kaggle_gpu.py etat
 python scripts/kaggle_gpu.py recuperer    # resultats et modele dans models/gpu2/
 ```
+Si la file d'attente de Kaggle bloque : `python scripts/kaggle_gpu.py annuler`, puis `notebooks/entrainement_colab.ipynb`
+dans Google Colab (version allégée ; garde son travail sur Google Drive et reprend après une coupure). Pas encore essayé
+dans Colab même.
+
 L'application continue d'utiliser `models/gpu/` : le nouveau modèle ne la remplacera que s'il fait mieux.
 
 ## Limites

@@ -7,7 +7,7 @@ seuil du telephone sur des moments de reglage, puis mesurer une seule fois sur d
 Le nombre de passages est fixe d'avance : le test ne sert a aucun choix.
 Ecrit mvit_actions.pt (~70 Mo) et resultats.txt.
 """
-import argparse, collections, json, pathlib, subprocess, sys, time
+import argparse, collections, json, os, pathlib, shutil, subprocess, sys, tarfile, time
 from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -24,6 +24,9 @@ PLAN = {"appr": ({"telephoner": 1100, "ecran_telephone": 2600, "lire": 650, "aut
                     {"telephoner": 4, "ecran_telephone": 3, "lire": 4}, 400),
         "test": ({"telephoner": 150, "ecran_telephone": 250, "lire": 150, "autre": 200},
                  {"telephoner": 4, "lire": 6}, 400)}
+# Version allegee pour Google Colab, plus lent : meme reglage et meme test pour les actions, moins d'apprentissage
+LIGHT = {"appr": ({**PLAN["appr"][0], "ecran_telephone": 1800, "autre": 1300}, PLAN["appr"][1], 900),
+         "reglage": (*PLAN["reglage"][:2], 200), "test": (*PLAN["test"][:2], 300)}
 SIDE = 288               # cote des extraits gardes : plus que 224, pour zoomer sur le haut du corps
 MARGIN = 1.35            # marge gardee autour de la personne, pour decaler le cadre au hasard
 # Test : cameras ET jours jamais vus. Un meme moment est filme par plusieurs cameras, donc separer
@@ -46,10 +49,10 @@ def part(video):
 
 
 # ---------------- extraits sur disque ----------------
-def store(path, fr, box):
+def store(path, fr, box, side=2 * SIDE):
     """16 images JPEG autour de la personne, et sa boite dans ces images."""
     x1, y1, x2, y2 = A.square(box, fr[0].shape, MARGIN)
-    s = min(1.0, 2 * SIDE / max(x2 - x1, y2 - y1))         # au plus 576 pixels
+    s = min(1.0, side / max(x2 - x1, y2 - y1))
     jpg = []
     for f in fr:
         c = f[y1:y2, x1:x2]
@@ -68,22 +71,81 @@ def load(path):
             for a, b in zip(cut[:-1], cut[1:])], z["box"]
 
 
-def prepare(work, plan=PLAN):
+def copy(src, dst):
+    """Copie puis renomme : une coupure ne laisse jamais un fichier incomplet sous son vrai nom."""
+    part_ = dst.with_name(dst.name + ".part")
+    shutil.copyfile(src, part_)
+    os.replace(part_, dst)
+
+
+class Journal:
+    """Extraits deja faits. Avec un dossier `save` (Google Drive), les garde par lots et les relit apres une coupure."""
+
+    def __init__(self, work, save=None, size=500):
+        self.work, self.save, self.size = work, save, size
+        self.rows, self.done, self.new, self.lots = [], set(), {}, 0
+        if save is None:
+            return
+        save.mkdir(parents=True, exist_ok=True)
+        for t in sorted(save.glob("lot_*.tar")):
+            with tarfile.open(t) as f:
+                f.extractall(work / "clips", filter="data")
+            for key, rows in json.loads((work / "clips/lot.json").read_text()).items():
+                self.done.add(key)
+                self.rows += rows
+            self.lots += 1
+        if self.lots:
+            print(f"{len(self.done)} etapes deja faites, relues de la sauvegarde", flush=True)
+
+    def add(self, key, rows):
+        self.done.add(key)
+        self.rows += rows
+        if self.save:
+            self.new[key] = rows
+            if len(self.new) >= self.size:
+                self.flush()
+
+    def flush(self):
+        if not self.new:
+            return
+        note, tar = self.work / "lot.json", self.work / "lot.tar"
+        note.write_text(json.dumps(self.new))
+        with tarfile.open(tar, "w") as f:
+            f.add(note, "lot.json")
+            for rows in self.new.values():
+                for r in rows:
+                    f.add(self.work / "clips" / r["f"], r["f"])
+        copy(tar, self.save / f"lot_{self.lots:03d}.tar")
+        tar.unlink()
+        self.lots, self.new = self.lots + 1, {}
+
+
+def prepare(work, plan=PLAN, save=None, side=2 * SIDE):
     """Remplit work/clips et work/index.json. Reprend la ou il s'etait arrete."""
     clips, meva, close = work / "clips", work / "meva", work / "pres"
     clips.mkdir(parents=True, exist_ok=True)
+    log = Journal(work, save)
     J, S = [], []
     for k, (name, (want, moments, total)) in enumerate(plan.items()):
         d = meva / name
+        kept = save and save / f"selection_{name}.json"
+        if kept and kept.exists():                             # evite de relire 4 Go d'annotations
+            d.mkdir(parents=True, exist_ok=True)
+            for f, t in json.loads(kept.read_text()).items():
+                (d / f).write_text(t)
         if not (d / "scenes.json").exists():
             TC.prepare(d, want, total, moments=moments, keep=lambda v: part(v) == name,
                        repo=meva / "repo", seed=10 * k, times=4)
+        if kept and not kept.exists():
+            tmp = work / kept.name
+            tmp.write_text(json.dumps({f: (d / f).read_text() for f in ("extraits.json", "scenes.json")}))
+            copy(tmp, kept)
         J += [dict(j, part=name) for j in json.loads((d / "extraits.json").read_text())]
         S += [dict(j, part=name) for j in json.loads((d / "scenes.json").read_text())]
     assert all(part(j["video"]) == j["part"] for j in J + S)
     TA.download(close)
     det = A.ActionModel(head=None)
-    index, t0 = [], time.time()
+    t0 = time.time()
 
     def row(p, j, label, kind):
         return dict(f=p.name, label=label, cam=j["cam"], slot=j["video"][:16], start=j["start"], kind=kind, part=j["part"])
@@ -93,41 +155,48 @@ def prepare(work, plan=PLAN):
         if not p.exists():
             fr = TC.frames(J[k])
             if fr is None:
-                return []
+                return k, []
             b = np.array([x for x in J[k]["boxes"] if x], float)
-            store(p, fr, np.r_[b[:, :2].min(0), b[:, 2:].max(0)])
-        return [row(p, J[k], J[k]["label"], "camera")]
+            store(p, fr, np.r_[b[:, :2].min(0), b[:, 2:].max(0)], side)
+        return k, [row(p, J[k], J[k]["label"], "camera")]
 
     with ThreadPoolExecutor(8) as ex:
-        for i, r in enumerate(ex.map(positive, range(len(J)))):
-            index += r
-            if i % 200 == 0:
-                print(f"cameras {i}/{len(J)} ({time.time() - t0:.0f} s)", flush=True)
-        for a in range(0, len(S), 16):
-            for k, fr in zip(range(a, a + 16), ex.map(TC.frames, S[a:a + 16])):
+        todo = [k for k in range(len(J)) if f"m{k}" not in log.done]
+        for a in range(0, len(todo), 200):
+            print(f"cameras {a}/{len(todo)} ({time.time() - t0:.0f} s)", flush=True)
+            for k, r in ex.map(positive, todo[a:a + 200]):
+                log.add(f"m{k}", r)
+        todo = [k for k in range(len(S)) if f"p{k}" not in log.done]
+        for a in range(0, len(todo), 16):
+            if a % 160 == 0:
+                print(f"passants {a}/{len(todo)} ({time.time() - t0:.0f} s)", flush=True)
+            for k, fr in zip(todo[a:a + 16], ex.map(TC.frames, [S[k] for k in todo[a:a + 16]])):
                 bx = [] if fr is None else TC.find_bystanders(fr, S[k]["exclure"], det, np.random.default_rng(k))
+                rows = []
                 for i, b in enumerate(bx):
                     p = clips / f"p{k:05d}_{i}.npz"
-                    store(p, fr, b)
-                    index.append(row(p, S[k], A.OTHER, "passant"))
-            if a % 160 == 0:
-                print(f"passants {a}/{len(S)} ({time.time() - t0:.0f} s)", flush=True)
+                    store(p, fr, b, side)
+                    rows.append(row(p, S[k], A.OTHER, "passant"))
+                log.add(f"p{k}", rows)
     val = {q.stem.split("__", 1)[1][:11] for q in (close / "val").glob("*/*.mp4")}
     for i, q in enumerate(sorted(close.glob("*/*/*.mp4"))):
         split, label, vid = q.parts[-3], q.parts[-2], q.stem.split("__", 1)[1][:11]
-        if split == "train" and vid in val:
-            continue
-        r = TA.middle_clip(q, det)
-        if r is not None:
-            p = clips / f"k{i:05d}.npz"
-            store(p, r[0], r[1])
-            index.append(dict(f=p.name, label=label, cam="-", slot="-", kind="pres_" + split,
-                              part="test" if split == "val" else "appr"))
+        key = f"k{split}/{label}/{q.stem}"
         if i % 200 == 0:
             print(f"pres {i} ({time.time() - t0:.0f} s)", flush=True)
-    (work / "index.json").write_text(json.dumps(index))
+        if key in log.done or (split == "train" and vid in val):
+            continue
+        r, rows = TA.middle_clip(q, det), []
+        if r is not None:
+            p = clips / f"k_{split}_{label}_{q.stem}.npz"
+            store(p, r[0], r[1], side)
+            rows.append(dict(f=p.name, label=label, cam="-", slot="-", kind="pres_" + split,
+                             part="test" if split == "val" else "appr"))
+        log.add(key, rows)
+    log.flush() if save else None
+    (work / "index.json").write_text(json.dumps(log.rows))
     for k in plan:
-        print(k, collections.Counter((r["kind"], r["label"]) for r in index if r["part"] == k), flush=True)
+        print(k, collections.Counter((r["kind"], r["label"]) for r in log.rows if r["part"] == k), flush=True)
 
 
 # ---------------- donnees ----------------
@@ -241,9 +310,9 @@ def mix(x, y, rng):
     return lam * x + (1 - lam) * x[idx], y[idx], lam
 
 
-def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False):
+def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False, keep_every=1):
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    workers = 4 if dev == "cuda" else 0
+    workers = min(4, os.cpu_count() or 1) if dev == "cuda" else 0
     rows, root, t0 = json.loads((work / "index.json").read_text()), work / "clips", time.time()
     log = open(out / "resultats.txt", "a")
 
@@ -275,8 +344,8 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
                              dict(params=[p for p in slow if p.ndim <= 1], lr=lr / 5, weight_decay=0),
                              dict(params=net.head.parameters(), lr=lr * 3, weight_decay=0.01)])
     steps = epochs * (per_epoch // batch)
-    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: min((i + 1) / (0.08 * steps + 1),
-                                                                0.5 * (1 + np.cos(np.pi * min(i / steps, 1))) + 0.01))
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: float(min((i + 1) / (0.08 * steps + 1),
+                                                                0.5 * (1 + np.cos(np.pi * min(i / steps, 1))) + 0.01)))
     scaler = torch.amp.GradScaler(dev, enabled=dev == "cuda")
     # moyenne glissante des poids : plus stable que les derniers poids
     avg = torch.optim.swa_utils.AveragedModel(net, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(
@@ -309,8 +378,10 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
             avg.update_parameters(net)
             tot_l, n = tot_l + loss.item(), n + 1
         say(f"passage {e + 1}/{epochs} : perte {tot_l / max(n, 1):.3f}, {(time.time() - t0) / 60:.0f} min")
-        torch.save(dict(net=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(),
-                        scaler=scaler.state_dict(), avg=avg.state_dict(), epoch=e + 1), ck)
+        if (e + 1) % keep_every == 0 or e + 1 == epochs:
+            torch.save(dict(net=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(),
+                            scaler=scaler.state_dict(), avg=avg.state_dict(), epoch=e + 1), work / "reprise.pt")
+            copy(work / "reprise.pt", ck)
         if (time.time() - t0) / 3600 > hours:
             say("temps limite atteint : entrainement ecourte")
             break
@@ -354,6 +425,10 @@ if __name__ == "__main__":
     ap.add_argument("--par-passage", type=int, default=6000)
     ap.add_argument("--heures", type=float, default=7.5, help="arrete l'entrainement proprement apres ce temps")
     ap.add_argument("--exiger-gpu", action="store_true")
+    ap.add_argument("--sauvegarde", type=pathlib.Path, help="dossier durable (Google Drive) pour reprendre apres une coupure")
+    ap.add_argument("--allege", action="store_true", help="moins d'extraits d'apprentissage, images plus petites")
+    ap.add_argument("--preparer", action="store_true", help="prepare les extraits sans entrainer (carte graphique inutile)")
+    ap.add_argument("--garder-tous-les", type=int, default=1, help="passages entre deux points de reprise")
     a = ap.parse_args()
     if a.exiger_gpu:
         try:
@@ -363,5 +438,7 @@ if __name__ == "__main__":
         print("carte graphique :", [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())], flush=True)
     a.travail.mkdir(parents=True, exist_ok=True), a.sortie.mkdir(parents=True, exist_ok=True)
     if not (a.travail / "index.json").exists():
-        prepare(a.travail)
-    train(a.travail, a.sortie, a.passages, a.lot, a.par_passage, a.heures)
+        prepare(a.travail, LIGHT if a.allege else PLAN, a.sauvegarde, 384 if a.allege else 2 * SIDE)
+    if a.preparer:
+        sys.exit(print("Extraits prets : il reste l'entrainement, avec une carte graphique."))
+    train(a.travail, a.sortie, a.passages, a.lot, a.par_passage, a.heures, keep_every=a.garder_tous_les)
