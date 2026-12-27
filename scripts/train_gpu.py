@@ -104,14 +104,6 @@ def prepare(work):
 
 
 # ---------------- donnees ----------------
-def upper(box):
-    """Haut du corps d'une personne debout ; boite inchangee sinon."""
-    b = np.array(box, float)
-    if b[3] - b[1] >= 1.5 * (b[2] - b[0]):
-        b[3] = b[1] + (b[3] - b[1]) * 0.55
-    return b
-
-
 class Clips(torch.utils.data.Dataset):
     def __init__(self, root, rows, view=None):
         self.root, self.rows, self.view = root, rows, view      # view None : augmentation
@@ -125,7 +117,7 @@ class Clips(torch.utils.data.Dataset):
         if self.view is None:
             g = np.random.default_rng(torch.randint(2 ** 31, (1,)).item())
             if g.random() < 0.5:
-                box = upper(box)
+                box = A.upper(box)
             w, h = box[2] - box[0], box[3] - box[1]
             box = box + g.uniform(-0.08, 0.08, 4) * [w, h, w, h]
             low = int(g.integers(45, 130)) if r["kind"].startswith("pres") and g.random() < 0.5 else None
@@ -137,7 +129,7 @@ class Clips(torch.utils.data.Dataset):
                 x = np.repeat(x.mean(-1, keepdims=True), 3, -1)
             x = x.astype(np.uint8)
         else:
-            x = A.crop_clip(fr, upper(box) if self.view == "haut" else box)
+            x = A.crop_clip(fr, A.upper(box) if self.view == "haut" else box)
         return torch.from_numpy(np.ascontiguousarray(x)), CLASSES.index(r["label"])
 
 

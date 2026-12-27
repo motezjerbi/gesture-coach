@@ -2,6 +2,7 @@
 
 Chaine : video -> personnes detectees -> suivi -> extrait de ~2 s par personne -> MViT v2 (deja
 entraine sur 400 actions, Kinetics-400) -> petite couche lineaire apprise par scripts/train_actions.py.
+Si models/gpu/mvit_actions.pt existe (scripts/kaggle_gpu.py), ce MViT reentraine en entier remplace les deux.
 
 Personne n'est identifie : les numeros de personne ne valent que pour la video en cours, et
 aucune image de visage ni empreinte n'est enregistree.
@@ -16,6 +17,7 @@ import torch
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 HEAD_FILE = ROOT / "assets/actions_head.npz"
 CAMERA_HEAD_FILE = ROOT / "assets/actions_head_camera.npz"   # appris aussi sur des cameras fixes (train_camera.py)
+TUNED_FILE = ROOT / "models/gpu/mvit_actions.pt"             # MViT reentraine en entier (train_gpu.py), facultatif
 
 ACTIONS = {"manger": "manger", "boire": "boire", "telephoner": "téléphoner",
            "ecran_telephone": "regarder son téléphone", "fumer": "fumer", "lire": "lire",
@@ -142,6 +144,14 @@ def square(box, shape, margin=1.15):
     return x1, y1, max(x2, x1 + 1), max(y2, y1 + 1)
 
 
+def upper(box):
+    """Haut du corps d'une personne debout ; boite inchangee sinon."""
+    b = np.array(box, float)
+    if b[3] - b[1] >= 1.5 * (b[2] - b[0]):
+        b[3] = b[1] + (b[3] - b[1]) * 0.55
+    return b
+
+
 def crop_clip(frames, box, low_height=None):
     """(CLIP_LEN, 224, 224, 3) uint8 centre sur la personne, bandes noires si le carre deborde.
     low_height : simule une personne vue de loin, haute de low_height pixels."""
@@ -168,13 +178,18 @@ def load_head(path):
 
 
 class ActionModel:
-    def __init__(self, head=HEAD_FILE, device=None):
+    """tuned : MViT reentraine en entier. Jamais charge avec head=None, car les scripts
+    d'entrainement des couches lineaires partent du MViT d'origine."""
+
+    def __init__(self, head=HEAD_FILE, device=None, tuned=TUNED_FILE):
         from torchvision.models.detection import (FasterRCNN_MobileNet_V3_Large_320_FPN_Weights as DW,
                                                   fasterrcnn_mobilenet_v3_large_320_fpn)
         from torchvision.models.video import MViT_V2_S_Weights as VW, mvit_v2_s
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.net = mvit_v2_s(weights=VW.DEFAULT, progress=False)
         self.net.head = torch.nn.Identity()
+        self.tuned = head is not None and tuned is not None and pathlib.Path(tuned).exists()
+        last = self.load_tuned(tuned) if self.tuned else None
         self.net.eval().to(self.device)
         self.det = fasterrcnn_mobilenet_v3_large_320_fpn(weights=DW.DEFAULT, progress=False)
         self.det.eval().to(self.device)
@@ -183,6 +198,17 @@ class ActionModel:
         if head is not None:
             self.head = load_head(head)
         self.head_camera = load_head(CAMERA_HEAD_FILE) if CAMERA_HEAD_FILE.exists() else None
+        if self.tuned:
+            self.head = (*last, self.head[3])
+            self.head_camera = (*last, CAMERA_THRESHOLD)
+
+    def load_tuned(self, path):
+        """Charge le MViT reentraine ; renvoie sa derniere couche (W, b, classes)."""
+        z = torch.load(path, map_location="cpu", weights_only=True)
+        state = dict(z["etat"])
+        W, b = (state.pop(f"head.1.{k}").float().numpy() for k in ("weight", "bias"))
+        self.net.load_state_dict(state)
+        return W, b, list(z["classes"])
 
     def fine_detector(self):
         if self.det_fine is None:
@@ -213,7 +239,7 @@ class ActionModel:
 
     def classify(self, emb, camera=False):
         W, b, classes, _ = self.head_camera if camera else self.head
-        z = normalize(emb) @ W.T + b
+        z = (emb if self.tuned else normalize(emb)) @ W.T + b
         z = np.exp(z - z.max(1, keepdims=True))
         return z / z.sum(1, keepdims=True)
 
@@ -281,6 +307,8 @@ def analyse(path, model, step=1.0, budget=BUDGET, progress=None, strict=False, c
             if len(bs) >= CLIP_LEN // 2:
                 bs = np.array(bs)
                 box = np.r_[bs[:, :2].min(0), bs[:, 2:].max(0)]
+                if model.tuned:
+                    box = upper(box)
                 todo.append((np.median(bs[:, 3] - bs[:, 1]), t.id, box))
         # d'abord les personnes jugees il y a le plus longtemps (ou jamais), puis les plus grandes
         todo = sorted(todo, key=lambda r: (last.get(r[1], -1), -r[0]))[:budget]

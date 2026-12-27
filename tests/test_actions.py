@@ -18,7 +18,7 @@ class FakeModel:
     """Une personne fixe a gauche ; toujours « telephoner » a la confiance voulue."""
     def __init__(self, conf=0.9):
         self.conf, self.head = conf, (None, None, list(A.ACTIONS), 0.5)
-        self.head_camera = self.head
+        self.head_camera, self.tuned = self.head, False
 
     def people(self, img, camera=False):
         return [np.array([20, 20, 100, 220], float)]
@@ -172,3 +172,36 @@ def test_mode_camera_reunit_les_deux_usages_du_telephone(tmp_path):
     assert A.decide([0.3, 0.7], [A.OTHER, A.PHONE], 0.5) == A.UNSURE      # seuil plus severe
     r = A.analyse(make_video(tmp_path / "v.avi", n=90), FakeModel(), camera=True)
     assert r["pistes"][1][0][2] == A.PHONE and A.PHONE in A.NAMES
+
+
+def test_haut_du_corps_seulement_si_debout():
+    assert A.upper([0, 0, 50, 200]) == pytest.approx([0, 0, 50, 110])
+    assert A.upper([0, 0, 150, 200]).tolist() == [0, 0, 150, 200]
+
+
+def test_modele_reentraine_regarde_le_haut_du_corps(tmp_path, monkeypatch):
+    seen, old = [], A.crop_clip
+    monkeypatch.setattr(A, "crop_clip", lambda fr, box, low=None: seen.append(box) or old(fr, box, low))
+    v, m = make_video(tmp_path / "v.avi", n=70), FakeModel()
+    A.analyse(v, m)
+    m.tuned = True
+    A.analyse(v, m)
+    assert seen[0][3] == 220 and seen[-1][3] == pytest.approx(130)      # boite de 20 a 220
+
+
+def test_chargement_du_modele_reentraine(tmp_path):
+    """Fichier au format de train_gpu.py (float16, Dropout + Linear) : meme reponse que le reseau d'origine."""
+    import torch
+    m = A.ActionModel.__new__(A.ActionModel)
+    m.net = torch.nn.Sequential()
+    m.net.corps = torch.nn.Linear(4, 768)
+    whole = torch.nn.Module()
+    whole.corps, whole.head = torch.nn.Linear(4, 768), torch.nn.Sequential(torch.nn.Dropout(.5), torch.nn.Linear(768, 8))
+    f = tmp_path / "m.pt"
+    torch.save({"etat": {k: v.half() for k, v in whole.state_dict().items()}, "classes": list(A.ACTIONS)}, f)
+    m.tuned, m.head = True, (*m.load_tuned(f), 0.5)
+    x = torch.randn(3, 4)
+    with torch.no_grad():
+        want = whole.head.eval()(whole.corps(x)).softmax(1).numpy()
+        got = m.classify(m.net.corps(x).numpy())
+    assert got == pytest.approx(want, abs=0.02) and m.head[2] == list(A.ACTIONS)

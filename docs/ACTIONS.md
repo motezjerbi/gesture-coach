@@ -15,7 +15,7 @@ Sans carte graphique : environ 1 s de calcul par personne et par seconde de vid�
 ## Comment ça marche
 1. Détection des personnes (Faster R-CNN MobileNet, torchvision), puis suivi par recouvrement des cadres.
 2. Pour chaque personne, un extrait de 2,1 s (16 images) toutes les secondes environ.
-3. MViT v2, déjà entraîné sur Kinetics-400, décrit l'extrait. Il n'est pas modifié.
+3. MViT v2, déjà entraîné sur Kinetics-400, décrit l'extrait. Il n'est pas modifié (sauf modèle réentraîné, voir plus bas).
 4. Une couche linéaire apprise ici (`assets/actions_head.npz`, 26 Ko) choisit l'action.
    Sous le seuil de confiance : « incertain ».
 
@@ -73,17 +73,43 @@ peuvent revenir à d'autres moments. Position de la personne donnée par l'annot
   téléphoner 1/23, écran 0/20. La mesure ci-dessus la remplace.
 - Manger, boire et fumer ne sont pas annotés dans MEVA : non mesurés sur caméra fixe.
 
-### Entraînement complet sur carte graphique (`scripts/train_gpu.py`)
-Réentraîne tout MViT sur environ 4 000 extraits de caméras, des passants et les vidéos de près. Test sur 9 caméras et
-2 jours jamais vus, avec la méthode précédente comme référence sur les mêmes extraits. Pas encore lancé. Avec Kaggle :
+### Entraînement complet sur carte graphique (27/12/2026, `scripts/train_gpu.py`)
+Tout MViT est réentraîné sur 3 535 extraits (caméras, passants, vidéos de près) ; 12 passages, 1 h 43 sur Kaggle.
+Test sur 9 caméras **et** 2 jours jamais vus : 301 téléphones, 144 lectures, 126 passants, et les 410 vidéos de près.
 ```
 python scripts/kaggle_gpu.py envoyer      # demarre
 python scripts/kaggle_gpu.py etat
 python scripts/kaggle_gpu.py recuperer    # resultats et modele dans models/gpu/
 ```
+Dès que `models/gpu/mvit_actions.pt` (65 Mo, absent du dépôt) existe, l'application l'utilise dans les deux modes et
+regarde le haut du corps des personnes debout. Sinon elle garde les couches décrites plus haut. Les actions
+reconnues ne changent pas.
+
+| Mêmes extraits de test, haut du corps pour le modèle réentraîné | Dernière couche seule | Réentraîné |
+|---|---|---|
+| Vidéos de près, bonnes réponses | 78,3 % | 80,2 % |
+| Téléphone trouvé, à 2 / 5 / 10 % de fausses alertes sur les passants | 16 / 23 / 36 % | 46 / 73 / 76 % |
+| Lecture trouvée, à 2 / 5 / 10 % de fausses alertes sur les passants | 53 / 79 / 87 % | 76 / 80 / 81 % |
+
+Les seuils à 2, 5 et 10 % sont calés sur les passants du test (126 seulement) : ces lignes sont optimistes.
+L'application garde plutôt les seuils fixés **avant** cet entraînement (0,5 ; téléphone 0,75). Avec eux :
+
+| Mode caméra, position de la personne donnée | Résultat | Intervalle à 95 % |
+|---|---|---|
+| Téléphone trouvé / juste quand il est annoncé | 60 % / 87 % | 54-67 / 77-94 |
+| Lecture trouvée / juste quand elle est annoncée | 51 % / 87 % | 34-66 / 80-94 |
+| Fausses alertes, passants / autres activités | 6 % / 5 % | 2-11 / 2-9 |
+| Lecteurs pris pour des gens au téléphone | 10 % | 3-18 |
+
+Le choix « haut du corps » plutôt que « corps entier » (54 % de téléphones au même seuil) a été fait sur ce test.
+De près, au seuil de 0,53, les fausses alertes sur « autre » restent à 19 % (9 % en mode strict).
+
+**Chaîne complète**, avec notre propre détection des personnes, sur 44 vidéos de 6 s de ces caméras : téléphone trouvé
+**7 fois sur 20**, lecture **1 fois sur 10**, et 5 passants sur 57 avec une fausse alerte. L'écart avec le tableau vient
+surtout des personnes mal détectées (assises, masquées) ou pas encore jugées dans une foule. Petit échantillon.
 
 ## Limites
-- **Pas utilisable pour repérer le téléphone sur caméra fixe** : voir le tableau ci-dessus.
+- **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ deux téléphones sur trois sont encore manqués.
 - Les fausses alertes sont comptées par extrait de 2 s : sur une caméra qui tourne en continu, elles s'accumulent.
 - « Boire » est appris sur des vidéos d'alcool (petits verres, bière, vin) : l'eau ou le café restent à vérifier.
 - Quand on mange et boit à la même table, les deux se confondent.
