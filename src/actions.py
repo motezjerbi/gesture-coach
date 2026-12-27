@@ -2,7 +2,7 @@
 
 Chaine : video -> personnes detectees -> suivi -> extrait de ~2 s par personne -> MViT v2 (deja
 entraine sur 400 actions, Kinetics-400) -> petite couche lineaire apprise par scripts/train_actions.py.
-Si models/gpu/mvit_actions.pt existe (scripts/kaggle_gpu.py), ce MViT reentraine en entier remplace les deux.
+Si models/gpu2/mvit_actions.pt (ou models/gpu/) existe (scripts/kaggle_gpu.py), ce MViT reentraine en entier remplace les deux.
 
 Personne n'est identifie : les numeros de personne ne valent que pour la video en cours, et
 aucune image de visage ni empreinte n'est enregistree.
@@ -17,7 +17,8 @@ import torch
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 HEAD_FILE = ROOT / "assets/actions_head.npz"
 CAMERA_HEAD_FILE = ROOT / "assets/actions_head_camera.npz"   # appris aussi sur des cameras fixes (train_camera.py)
-TUNED_FILE = ROOT / "models/gpu/mvit_actions.pt"             # MViT reentraine en entier (train_gpu.py), facultatif
+# MViT reentraine en entier (train_gpu.py), facultatif : le deuxieme entrainement s'il est la, sinon le premier
+TUNED_FILES = [ROOT / f"models/{d}/mvit_actions.pt" for d in ("gpu2", "gpu")]
 
 ACTIONS = {"manger": "manger", "boire": "boire", "telephoner": "téléphoner",
            "ecran_telephone": "regarder son téléphone", "fumer": "fumer", "lire": "lire",
@@ -225,14 +226,16 @@ class ActionModel:
     """tuned : MViT reentraine en entier. Jamais charge avec head=None, car les scripts
     d'entrainement des couches lineaires partent du MViT d'origine."""
 
-    def __init__(self, head=HEAD_FILE, device=None, tuned=TUNED_FILE):
+    def __init__(self, head=HEAD_FILE, device=None, tuned=None):
         from torchvision.models.detection import (FasterRCNN_MobileNet_V3_Large_320_FPN_Weights as DW,
                                                   fasterrcnn_mobilenet_v3_large_320_fpn)
         from torchvision.models.video import MViT_V2_S_Weights as VW, mvit_v2_s
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.net = mvit_v2_s(weights=VW.DEFAULT, progress=False)
         self.net.head = torch.nn.Identity()
-        self.tuned = head is not None and tuned is not None and pathlib.Path(tuned).exists()
+        self.phone_threshold = PHONE_THRESHOLD
+        tuned = tuned or next((f for f in TUNED_FILES if f.exists()), None)
+        self.tuned = head is not None and tuned is not None
         last = self.load_tuned(tuned) if self.tuned else None
         self.net.eval().to(self.device)
         self.det = fasterrcnn_mobilenet_v3_large_320_fpn(weights=DW.DEFAULT, progress=False)
@@ -247,8 +250,9 @@ class ActionModel:
             self.head_camera = (*last, CAMERA_THRESHOLD)
 
     def load_tuned(self, path):
-        """Charge le MViT reentraine ; renvoie sa derniere couche (W, b, classes)."""
+        """Charge le MViT reentraine et son seuil du telephone ; renvoie sa derniere couche (W, b, classes)."""
         z = torch.load(path, map_location="cpu", weights_only=True)
+        self.phone_threshold = z.get("seuil_telephone", PHONE_THRESHOLD)
         state = dict(z["etat"])
         W, b = (state.pop(f"head.1.{k}").float().numpy() for k in ("weight", "bias"))
         self.net.load_state_dict(state)
@@ -298,11 +302,11 @@ def merge_phone(p, classes):
     return np.c_[p[:, keep], p[:, two].sum(1)], [classes[i] for i in keep] + [PHONE]
 
 
-def decide(p, classes, threshold):
+def decide(p, classes, threshold, phone=PHONE_THRESHOLD):
     """Classe retenue, ou « incertain » sous le seuil."""
     i = int(np.argmax(p))
     if classes[i] == PHONE:
-        threshold = max(threshold, PHONE_THRESHOLD)
+        threshold = max(threshold, phone)
     return classes[i] if p[i] >= threshold else UNSURE
 
 
@@ -393,7 +397,7 @@ def analyse(path, model, step=1.0, budget=BUDGET, progress=None, strict=False, c
             nxt = mids[i + 1] - mids[i] if i + 1 < len(rows) else None
             lo = a if prev is None else mids[i] - prev / 2
             hi = b if nxt is None else mids[i] + nxt / 2
-            out.append((lo, hi, decide(p, names, thr), float(p.max())))
+            out.append((lo, hi, decide(p, names, thr, model.phone_threshold), float(p.max())))
         tracks[tid] = out
     return {"pistes": tracks, "suivi": tracker, "duree": (f + 1) / CLIP_FPS,
             "taille": img.shape[:2]}

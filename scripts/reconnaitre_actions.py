@@ -37,7 +37,7 @@ if __name__ == "__main__":
         sys.exit(1)
     model = A.ActionModel()
     print("calcul sur", "carte graphique" if model.device == "cuda" else "processeur",
-          "| modele reentraine" if model.tuned else "| modele de base (models/gpu/mvit_actions.pt absent)")
+          "| modele reentraine" if model.tuned else "| modele de base (modele reentraine absent de models/)")
     (ROOT / "outputs").mkdir(exist_ok=True)
     for v in vids:
         t = time.time()

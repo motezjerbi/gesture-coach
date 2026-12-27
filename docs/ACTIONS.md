@@ -77,7 +77,7 @@ peuvent revenir à d'autres moments. Position de la personne donnée par l'annot
 ### Premier entraînement complet sur carte graphique (27/12/2026, `scripts/train_gpu.py` au commit f9ec00d)
 Tout MViT est réentraîné sur 3 535 extraits (caméras, passants, vidéos de près) ; 12 passages, 1 h 43 sur Kaggle.
 Test sur 9 caméras **et** 2 jours jamais vus : 301 téléphones, 144 lectures, 126 passants, et les 410 vidéos de près.
-Dès que `models/gpu/mvit_actions.pt` (65 Mo, absent du dépôt) existe, l'application l'utilise dans les deux modes et
+Dès qu'un modèle réentraîné (65 Mo, absent du dépôt) est dans `models/`, l'application l'utilise dans les deux modes et
 regarde le haut du corps des personnes debout. Sinon elle garde les couches décrites plus haut. Les actions
 reconnues ne changent pas.
 
@@ -119,23 +119,38 @@ De près, au seuil de 0,53, les fausses alertes sur « autre » restent à 19 % 
 - Le téléphone ne progresse pas : la limite est maintenant la reconnaissance elle-même, pas le repérage.
 - Agrandir les cadres du détecteur, plus étroits que les cadres annotés, n'apporte rien (140 extraits).
 
-### Deuxième entraînement : prêt, pas encore lancé
-Le premier apprenait ses exemples par cœur (erreur d'apprentissage presque au minimum). Changements :
-- 3 377 extraits de téléphone sur caméras au lieu de 1 116, 547 lectures au lieu de 264, et environ 3 fois plus de passants ;
-- mélange d'extraits, cadrage du buste variable et moyenne glissante des poids, contre le par cœur ;
-- cadrage et seuil du téléphone choisis sur des moments **de réglage** (5 % de fausses alertes au plus). Ils viennent des
-  caméras de test, mais à d'autres jours, et ces heures sont retirées de l'apprentissage. Le seuil de la lecture reste à 0,5 ;
-- test sur les mêmes 9 caméras et 2 jours, jamais utilisés avant la mesure finale. Les 44 vidéos en font partie.
+### Deuxième entraînement (27/12/2026)
+Le premier apprenait ses exemples par cœur. Changements : 8 951 extraits au lieu de 3 535 (3 377 téléphones sur caméras au
+lieu de 1 116), mélange d'extraits, cadrage du buste variable, moyenne glissante des poids ; 16 passages, 2 h 24.
+Cadrage et seuil du téléphone (0,60) choisis sur 617 extraits **de réglage** : caméras de test, mais autres jours, et ces
+heures sont retirées de l'apprentissage. Seuil de la lecture laissé à 0,5.
 ```
 python scripts/kaggle_gpu.py envoyer      # demarre
 python scripts/kaggle_gpu.py etat
 python scripts/kaggle_gpu.py recuperer    # resultats et modele dans models/gpu2/
 ```
+Les deux modèles sur les mêmes 1 531 extraits de test (9 caméras et 2 jours jamais vus, position donnée) :
+
+| | Premier | Deuxième | Écart (intervalle à 95 %) |
+|---|---|---|---|
+| Téléphone trouvé / juste | 56 % / 87 % | 57 % / 86 % | +1 point (-6 à +7) |
+| Lecture trouvée / juste | 53 % / 83 % | 68 % / 89 % | **+15 points (+5 à +25)** |
+| Fausses alertes, passants et autres activités | 6 % | 7 % | +1 point (-1 à +3) |
+| Vidéos de près, bonnes réponses | 80 % | 80 % | |
+
+Chaîne complète avec `--foule`, 44 vidéos : téléphone 6 sur 20 (inchangé), lecture 4 sur 10 (5 avant), passants avec
+une fausse alerte 11 sur 76 (9 avant). Pas de différence claire sur si peu de vidéos.
+
+- L'application prend `models/gpu2/` s'il existe, sinon `models/gpu/`. Pour revenir au premier, renommer `models/gpu2`.
+- **Trois fois plus d'exemples n'aident pas le téléphone.** La taille de la personne non plus : 51 % trouvés au-dessus de
+  200 pixels, 57 à 72 % en dessous. Sur 24 téléphones manqués regardés un par un, environ la moitié montrent une personne
+  de dos ou un téléphone caché : invisible depuis cette caméra, même pour un humain.
+- Moyenne des poids des deux modèles : pas mieux. Moyenne de leurs réponses : 61 % de téléphones et un peu moins de
+  fausses alertes, mais deux fois plus de calcul ; non gardé.
+
 Si la file d'attente de Kaggle bloque : `python scripts/kaggle_gpu.py annuler`, puis `notebooks/entrainement_colab.ipynb`
 dans Google Colab (version allégée ; garde son travail sur Google Drive et reprend après une coupure). Pas encore essayé
 dans Colab même.
-
-L'application continue d'utiliser `models/gpu/` : le nouveau modèle ne la remplacera que s'il fait mieux.
 
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ deux téléphones sur trois sont encore manqués.

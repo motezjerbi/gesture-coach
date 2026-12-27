@@ -18,7 +18,7 @@ class FakeModel:
     """Une personne fixe a gauche ; toujours « telephoner » a la confiance voulue."""
     def __init__(self, conf=0.9):
         self.conf, self.head = conf, (None, None, list(A.ACTIONS), 0.5)
-        self.head_camera, self.tuned = self.head, False
+        self.head_camera, self.tuned, self.phone_threshold = self.head, False, A.PHONE_THRESHOLD
 
     def people(self, img, camera=False):
         return [np.array([20, 20, 100, 220], float)]
@@ -198,13 +198,16 @@ def test_chargement_du_modele_reentraine(tmp_path):
     whole = torch.nn.Module()
     whole.corps, whole.head = torch.nn.Linear(4, 768), torch.nn.Sequential(torch.nn.Dropout(.5), torch.nn.Linear(768, 8))
     f = tmp_path / "m.pt"
-    torch.save({"etat": {k: v.half() for k, v in whole.state_dict().items()}, "classes": list(A.ACTIONS)}, f)
+    torch.save({"etat": {k: v.half() for k, v in whole.state_dict().items()}, "classes": list(A.ACTIONS),
+                "cadrage": "haut", "seuil_telephone": 0.6}, f)
     m.tuned, m.head = True, (*m.load_tuned(f), 0.5)
     x = torch.randn(3, 4)
     with torch.no_grad():
         want = whole.head.eval()(whole.corps(x)).softmax(1).numpy()
         got = m.classify(m.net.corps(x).numpy())
     assert got == pytest.approx(want, abs=0.02) and m.head[2] == list(A.ACTIONS)
+    assert m.phone_threshold == 0.6
+    assert A.decide([0.35, 0.65], [A.OTHER, A.PHONE], 0.5, m.phone_threshold) == A.PHONE
 
 
 def test_etiquette_garde_ses_accents():

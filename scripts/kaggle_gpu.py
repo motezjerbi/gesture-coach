@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SLUG = "gesture-coach-actions-2"       # un carnet par entrainement : le premier reste intact
 REPO = "https://github.com/motezjerbi/gesture-coach.git"
 BRANCH = "claude/project-thread-yedx3c"
-OUT = ROOT / "models/gpu2"              # l'application garde models/gpu tant que ce modele n'est pas verifie
+OUT = ROOT / "models/gpu2"
 
 RUN = f'''import subprocess
 def run(*c):
