@@ -2,17 +2,17 @@
 
     python scripts/kaggle_gpu.py envoyer      # demarre (plusieurs heures, PC eteint possible)
     python scripts/kaggle_gpu.py etat         # ou en est-il ?
-    python scripts/kaggle_gpu.py recuperer    # a la fin : resultats et modele dans models/gpu/
+    python scripts/kaggle_gpu.py recuperer    # a la fin : resultats et modele dans models/gpu2/
 
 Il faut la cle ~/.kaggle/kaggle.json et un compte Kaggle au numero de telephone verifie.
 Le carnet cree est prive. Il utilise le quota gratuit de carte graphique (30 h par semaine).
 """
 import json, pathlib, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SLUG = "gesture-coach-actions"
+SLUG = "gesture-coach-actions-2"       # un carnet par entrainement : le premier reste intact
 REPO = "https://github.com/motezjerbi/gesture-coach.git"
 BRANCH = "claude/project-thread-yedx3c"
-OUT = ROOT / "models/gpu"
+OUT = ROOT / "models/gpu2"              # l'application garde models/gpu tant que ce modele n'est pas verifie
 
 RUN = f'''import subprocess
 def run(*c):

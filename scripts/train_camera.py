@@ -66,16 +66,17 @@ def candidates(repo, vids, rng):
     return out
 
 
-def scenes(repo, vids, rng, total=SCENES):
+def scenes(repo, vids, rng, total=SCENES, keep=None, times=1):
     """Moments ou il y a de l'activite, avec les boites des personnes au telephone ou en train de lire (a exclure).
 
     Sans ces passants, les seuls « autre » appris sont des gens qui bougent (porte, voiture...), et toute
-    personne debout, immobile et lointaine est prise pour quelqu'un au telephone."""
+    personne debout, immobile et lointaine est prise pour quelqu'un au telephone.
+    times : instants tires dans une meme sequence."""
     by, out = collections.defaultdict(list), []
-    fs = sorted(glob.glob(str(repo / SUB / "kitware*/**/*.activities.yml"), recursive=True))
+    fs = sorted(glob.glob(str(repo / SUB / "kitware*/**/*.activities.yml"), recursive=True)) * times
     for x in rng.permutation(len(fs)):
         n = os.path.basename(fs[x])[:-len(".activities.yml")]
-        if n in vids:
+        if n in vids and (keep is None or keep(n)):
             by[n.split(".")[-1]].append((fs[x], n))
     while len(out) < total and any(by.values()):
         for c in sorted(by):
@@ -99,19 +100,35 @@ def scenes(repo, vids, rng, total=SCENES):
     return out
 
 
-def prepare(data, want=WANT, total=SCENES, repeat=None):
-    """repeat : {action: n}, prend jusqu'a n moments differents d'une meme action (toutes rares dans MEVA)."""
-    repo = data / "repo"
+def spread(rows, n):
+    """Coupe chaque action en n moments au plus, separes, d'au moins 4 s : (fichier, video, personne, debut, fin)."""
+    out = []
+    for f, v, i, s, e in rows:
+        k = int(np.clip((e - s) // (2 * SPAN), 1, n))
+        cut = np.linspace(s, e, k + 1).astype(int)
+        out += [(f, v, i, int(a), int(b)) for a, b in zip(cut[:-1], cut[1:])]
+    return out
+
+
+def prepare(data, want=WANT, total=SCENES, repeat=None, moments=None, keep=None, repo=None, seed=0,
+            times=1):
+    """repeat : {action: n}, tire jusqu'a n moments au hasard dans une meme action (toutes rares dans MEVA).
+    moments : {action: n}, pareil mais avec des moments separes. keep(video) : ne garde que ces videos."""
+    repo = repo or data / "repo"
+    data.mkdir(parents=True, exist_ok=True)
     if not repo.exists():
-        data.mkdir(parents=True, exist_ok=True)
         subprocess.run(["git", "clone", "--depth", "1", "--filter=blob:none", "--no-checkout", REPO, str(repo)], check=True)
         subprocess.run(["git", "-C", str(repo), "sparse-checkout", "set", "--no-cone", "/LICENSE",
                         f"/{SUB}kitware/", f"/{SUB}kitware-meva-training/"], check=True)
         subprocess.run(["git", "-C", str(repo), "checkout"], check=True)
-    rng, vids = np.random.default_rng(0), list_videos()
+    rng, vids = np.random.default_rng(seed), list_videos()
     pick = []
     for lab, rows in candidates(repo, vids, rng).items():
+        if keep is not None:
+            rows = [r for r in rows if keep(r[1])]
         rows = rows * (repeat or {}).get(lab, 1)
+        if moments:
+            rows = spread(rows, moments.get(lab, 1))
         by, got = collections.defaultdict(list), []
         for x in rng.permutation(len(rows)):
             by[rows[x][1].split(".")[-1]].append(rows[x])
@@ -151,7 +168,7 @@ def prepare(data, want=WANT, total=SCENES, repeat=None):
             fin.append(o)
     rng.shuffle(fin)
     (data / "extraits.json").write_text(json.dumps(fin))
-    sc = scenes(repo, vids, np.random.default_rng(1), total)
+    sc = scenes(repo, vids, np.random.default_rng(seed + 1), total, keep, times)
     (data / "scenes.json").write_text(json.dumps(sc))
     print(len(fin), "extraits :", dict(count), "|", len(sc), "scenes de passants")
 

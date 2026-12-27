@@ -2,8 +2,9 @@
 
     python scripts/train_gpu.py --travail /tmp/gpu --sortie /kaggle/working
 
-Prevu pour Kaggle (voir scripts/kaggle_gpu.py). Etapes : preparer les extraits, entrainer, mesurer sur des cameras
-et des videos jamais vues. Le nombre de passages est fixe d'avance : le test ne sert a aucun choix.
+Prevu pour Kaggle (voir scripts/kaggle_gpu.py). Etapes : preparer les extraits, entrainer, choisir le cadrage et le
+seuil du telephone sur des moments de reglage, puis mesurer une seule fois sur des cameras et des jours jamais vus.
+Le nombre de passages est fixe d'avance : le test ne sert a aucun choix.
 Ecrit mvit_actions.pt (~70 Mo) et resultats.txt.
 """
 import argparse, collections, json, pathlib, subprocess, sys, time
@@ -16,17 +17,32 @@ import torch
 from src import actions as A
 from scripts import train_actions as TA, train_camera as TC
 
-WANT = {"telephoner": 660, "ecran_telephone": 1600, "lire": 600, "autre": 1300}
-REPEAT = {"lire": 4}
-SCENES = 2200
+# {partie: (extraits par action, moments par action, scenes de passants)}
+PLAN = {"appr": ({"telephoner": 1100, "ecran_telephone": 2600, "lire": 650, "autre": 2200},
+                 {"telephoner": 10, "ecran_telephone": 2, "lire": 12}, 2000),
+        "reglage": ({"telephoner": 120, "ecran_telephone": 150, "lire": 40, "autre": 150},
+                    {"telephoner": 4, "ecran_telephone": 3, "lire": 4}, 400),
+        "test": ({"telephoner": 150, "ecran_telephone": 250, "lire": 150, "autre": 200},
+                 {"telephoner": 4, "lire": 6}, 400)}
 SIDE = 288               # cote des extraits gardes : plus que 224, pour zoomer sur le haut du corps
 MARGIN = 1.35            # marge gardee autour de la personne, pour decaler le cadre au hasard
 # Test : cameras ET jours jamais vus. Un meme moment est filme par plusieurs cameras, donc separer
 # seulement les cameras laisserait les memes scenes des deux cotes.
 TEST_CAMS = {"G421", "G419", "G505", "G329", "G341", "G506", "G423", "G509", "G328"}
 TEST_DAYS = {"2018-03-05", "2018-03-07"}
+# Reglage (cadrage, seuil du telephone) : ces cameras a d'autres jours, pendant des heures retirees de l'apprentissage.
+VAL_HOURS = {"2018-03-11.11", "2018-03-11.14", "2018-03-13.17"}
+FALSE_ALARMS = 0.05      # fausses alertes « telephone » acceptees sur le reglage
 CLASSES = list(A.ACTIONS)
 MEAN, STD = 0.45, 0.225
+
+
+def part(video):
+    """« appr », « reglage », « test » ou None (video ecartee pour qu'aucun moment ne soit partage)."""
+    cam, day, hour = video.split(".")[-1] in TEST_CAMS, video[:10] in TEST_DAYS, video[:13] in VAL_HOURS
+    if cam:
+        return "test" if day else "reglage" if hour else None
+    return None if day or hour else "appr"
 
 
 # ---------------- extraits sur disque ----------------
@@ -52,16 +68,25 @@ def load(path):
             for a, b in zip(cut[:-1], cut[1:])], z["box"]
 
 
-def prepare(work):
+def prepare(work, plan=PLAN):
     """Remplit work/clips et work/index.json. Reprend la ou il s'etait arrete."""
     clips, meva, close = work / "clips", work / "meva", work / "pres"
     clips.mkdir(parents=True, exist_ok=True)
-    if not (meva / "scenes.json").exists():
-        TC.prepare(meva, WANT, SCENES, REPEAT)
+    J, S = [], []
+    for k, (name, (want, moments, total)) in enumerate(plan.items()):
+        d = meva / name
+        if not (d / "scenes.json").exists():
+            TC.prepare(d, want, total, moments=moments, keep=lambda v: part(v) == name,
+                       repo=meva / "repo", seed=10 * k, times=4)
+        J += [dict(j, part=name) for j in json.loads((d / "extraits.json").read_text())]
+        S += [dict(j, part=name) for j in json.loads((d / "scenes.json").read_text())]
+    assert all(part(j["video"]) == j["part"] for j in J + S)
     TA.download(close)
     det = A.ActionModel(head=None)
-    J, S = (json.loads((meva / f).read_text()) for f in ("extraits.json", "scenes.json"))
     index, t0 = [], time.time()
+
+    def row(p, j, label, kind):
+        return dict(f=p.name, label=label, cam=j["cam"], slot=j["video"][:16], start=j["start"], kind=kind, part=j["part"])
 
     def positive(k):
         p = clips / f"m{k:05d}.npz"
@@ -71,7 +96,7 @@ def prepare(work):
                 return []
             b = np.array([x for x in J[k]["boxes"] if x], float)
             store(p, fr, np.r_[b[:, :2].min(0), b[:, 2:].max(0)])
-        return [dict(f=p.name, label=J[k]["label"], cam=J[k]["cam"], slot=J[k]["video"][:16], kind="camera")]
+        return [row(p, J[k], J[k]["label"], "camera")]
 
     with ThreadPoolExecutor(8) as ex:
         for i, r in enumerate(ex.map(positive, range(len(J)))):
@@ -84,7 +109,7 @@ def prepare(work):
                 for i, b in enumerate(bx):
                     p = clips / f"p{k:05d}_{i}.npz"
                     store(p, fr, b)
-                    index.append(dict(f=p.name, label=A.OTHER, cam=S[k]["cam"], slot=S[k]["video"][:16], kind="passant"))
+                    index.append(row(p, S[k], A.OTHER, "passant"))
             if a % 160 == 0:
                 print(f"passants {a}/{len(S)} ({time.time() - t0:.0f} s)", flush=True)
     val = {q.stem.split("__", 1)[1][:11] for q in (close / "val").glob("*/*.mp4")}
@@ -96,11 +121,13 @@ def prepare(work):
         if r is not None:
             p = clips / f"k{i:05d}.npz"
             store(p, r[0], r[1])
-            index.append(dict(f=p.name, label=label, cam="-", slot="-", kind="pres_" + split))
+            index.append(dict(f=p.name, label=label, cam="-", slot="-", kind="pres_" + split,
+                              part="test" if split == "val" else "appr"))
         if i % 200 == 0:
             print(f"pres {i} ({time.time() - t0:.0f} s)", flush=True)
     (work / "index.json").write_text(json.dumps(index))
-    print(collections.Counter((r["kind"], r["label"]) for r in index), flush=True)
+    for k in plan:
+        print(k, collections.Counter((r["kind"], r["label"]) for r in index if r["part"] == k), flush=True)
 
 
 # ---------------- donnees ----------------
@@ -118,6 +145,7 @@ class Clips(torch.utils.data.Dataset):
             g = np.random.default_rng(torch.randint(2 ** 31, (1,)).item())
             if g.random() < 0.5:
                 box = A.upper(box)
+                box[3] += (box[3] - box[1]) * g.uniform(-0.2, 0.2)      # plus ou moins de buste
             w, h = box[2] - box[0], box[3] - box[1]
             box = box + g.uniform(-0.08, 0.08, 4) * [w, h, w, h]
             low = int(g.integers(45, 130)) if r["kind"].startswith("pres") and g.random() < 0.5 else None
@@ -140,7 +168,7 @@ def to_net(x, dev):
 # ---------------- entrainement ----------------
 def build():
     from torchvision.models.video import MViT_V2_S_Weights as W, mvit_v2_s
-    net = mvit_v2_s(weights=W.DEFAULT, progress=False)
+    net = mvit_v2_s(weights=W.DEFAULT, progress=False, stochastic_depth_prob=0.3)
     net.head = torch.nn.Sequential(torch.nn.Dropout(0.5), torch.nn.Linear(768, len(CLASSES)))
     return net
 
@@ -174,7 +202,46 @@ def score(P, rows, say, title):
     say(f"  cameras, telephone contre autre : AUC {auc:.3f} | {ph.sum()} telephone, {(cam & (y == l)).sum()} lire, {pas.sum()} passants")
 
 
-def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=True):
+def decisions(P, seuil):
+    """Memes regles que le mode camera de l'application (actions.decide), avec ce seuil pour le telephone."""
+    Q, names = A.merge_phone(P, CLASSES)
+    top = Q.argmax(1)
+    lab = np.array(names)[top]
+    return np.where(Q.max(1) >= np.where(lab == A.PHONE, seuil, A.CAMERA_THRESHOLD), lab, A.UNSURE)
+
+
+def rates(P, rows, seuil):
+    """Au seuil donne : telephone et lecture trouves / justes, telephones et alertes annonces a tort."""
+    cam = np.array([r["kind"] in ("camera", "passant") for r in rows])
+    lab = np.array([A.PHONE if r["label"] in ("telephoner", "ecran_telephone") else r["label"] for r in rows])
+    d = decisions(P, seuil)
+    mean = lambda x: float(x.mean()) if len(x) else float("nan")
+    o = cam & (lab == A.OTHER)
+    res = {}
+    for c in (A.PHONE, "lire"):
+        res[c] = mean(d[cam & (lab == c)] == c), mean(lab[cam & (d == c)] == c)
+    return res, mean(d[o] == A.PHONE), mean(~np.isin(d[o], [A.OTHER, A.UNSURE]))
+
+
+def choose(views, rows):
+    """Cadrage et seuil du telephone, sur le reglage seulement : le plus de telephones trouves pour FALSE_ALARMS."""
+    best = None
+    for view, P in views.items():
+        for t in np.arange(0.30, 0.96, 0.05).round(2):
+            res, fa, _ = rates(P, rows, t)
+            if fa <= FALSE_ALARMS and (best is None or res[A.PHONE][0] > best[0]):
+                best = res[A.PHONE][0], view, float(t)
+    return best[1:] if best else ("haut", 0.95)
+
+
+def mix(x, y, rng):
+    """Melange un lot sur deux avec lui-meme : le modele apprend moins ses exemples par coeur."""
+    lam = 1.0 if rng.random() < 0.5 else float(rng.beta(0.3, 0.3))
+    idx = torch.randperm(len(y), device=y.device)
+    return lam * x + (1 - lam) * x[idx], y[idx], lam
+
+
+def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False):
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     workers = 4 if dev == "cuda" else 0
     rows, root, t0 = json.loads((work / "index.json").read_text()), work / "clips", time.time()
@@ -183,11 +250,8 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=True)
     def say(*a):
         print(*a, flush=True)
         print(*a, file=log, flush=True)
-    c = [r["cam"] in TEST_CAMS for r in rows]
-    d = [r["slot"][:10] in TEST_DAYS for r in rows]
-    test = [r for r, i, j in zip(rows, c, d) if (i and j) or r["kind"] == "pres_val"]
-    tr = [r for r, i, j in zip(rows, c, d) if not i and not j and r["kind"] != "pres_val"]
-    say(f"{len(tr)} extraits d'apprentissage, {len(test)} de test (cameras et jours jamais vus)")
+    tr, val, test = ([r for r in rows if r["part"] == p] for p in ("appr", "reglage", "test"))
+    say(f"{len(tr)} extraits d'apprentissage, {len(val)} de reglage, {len(test)} de test (cameras et jours jamais vus)")
     say(collections.Counter((r["kind"], r["label"]) for r in tr))
 
     net = build().to(dev)
@@ -214,11 +278,15 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=True)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: min((i + 1) / (0.08 * steps + 1),
                                                                 0.5 * (1 + np.cos(np.pi * min(i / steps, 1))) + 0.01))
     scaler = torch.amp.GradScaler(dev, enabled=dev == "cuda")
+    # moyenne glissante des poids : plus stable que les derniers poids
+    avg = torch.optim.swa_utils.AveragedModel(net, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(
+        min(0.998, 1 - 10 / max(steps, 20))))
+    rng = np.random.default_rng(0)
     ck, e0 = out / "reprise.pt", 0
     if ck.exists():
         z = torch.load(ck, map_location=dev)
         net.load_state_dict(z["net"]), opt.load_state_dict(z["opt"]), sched.load_state_dict(z["sched"])
-        scaler.load_state_dict(z["scaler"])
+        scaler.load_state_dict(z["scaler"]), avg.load_state_dict(z["avg"])
         e0 = z["epoch"]
         say("reprise au passage", e0 + 1)
     for e in range(e0, epochs):
@@ -228,25 +296,41 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=True)
         tot_l = n = 0
         for x, y in dl:
             opt.zero_grad(set_to_none=True)
+            x, y = to_net(x, dev), y.to(dev)
+            x, y2, lam = mix(x, y, rng)
             with torch.autocast(dev, dtype=torch.float16, enabled=dev == "cuda"):
-                loss = torch.nn.functional.cross_entropy(par(to_net(x, dev)), y.to(dev), label_smoothing=0.1)
+                z = par(x)
+                loss = sum(a * torch.nn.functional.cross_entropy(z, t, label_smoothing=0.1)
+                           for a, t in ((lam, y), (1 - lam, y2)))
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
             scaler.step(opt), scaler.update(), sched.step()
+            avg.update_parameters(net)
             tot_l, n = tot_l + loss.item(), n + 1
         say(f"passage {e + 1}/{epochs} : perte {tot_l / max(n, 1):.3f}, {(time.time() - t0) / 60:.0f} min")
         torch.save(dict(net=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(),
-                        scaler=scaler.state_dict(), epoch=e + 1), ck)
+                        scaler=scaler.state_dict(), avg=avg.state_dict(), epoch=e + 1), ck)
         if (time.time() - t0) / 3600 > hours:
             say("temps limite atteint : entrainement ecourte")
             break
-    a, b = (predict(par, root, test, v, dev, batch, workers) for v in ("corps", "haut"))
-    for P, name in ((a, "corps entier"), (b, "haut du corps"), ((a + b) / 2, "les deux")):
-        score(P, test, say, f"REENTRAINE EN ENTIER, {name}")
-    np.savez(out / "predictions.npz", corps=a, haut=b, rows=json.dumps(test))
+    net.load_state_dict(avg.module.state_dict())
+    views = {v: predict(par, root, val, v, dev, batch, workers) for v in ("corps", "haut")}
+    view, seuil = choose(views, val)
+    say(f"\nCHOISI SUR LE REGLAGE : cadrage « {view} », seuil du telephone {seuil:.2f}")
+    # modele ecrit avant la mesure : une panne pendant le test ne fait rien perdre
     torch.save({"etat": {k: v.half() if v.is_floating_point() else v for k, v in net.state_dict().items()},
-                "classes": CLASSES}, out / "mvit_actions.pt")
+                "classes": CLASSES, "cadrage": view, "seuil_telephone": seuil}, out / "mvit_actions.pt")
+    final = {v: predict(par, root, test, v, dev, batch, workers) for v in ("corps", "haut")}
+    for name, P, rs in (("reglage", views[view], val), ("TEST", final[view], test)):
+        res, fa, alert = rates(P, rs, seuil)
+        say(f"{name} aux seuils choisis : " + ", ".join(f"{A.NAMES[c]} trouve {100 * a:.0f} % / juste {100 * b:.0f} %"
+                                                       for c, (a, b) in res.items())
+            + f" | fausses alertes {100 * alert:.0f} %, dont telephone {100 * fa:.0f} %")
+    for v, P in final.items():
+        score(P, test, say, f"TEST, cadrage {v}{' (choisi)' if v == view else ''}")
+    np.savez(out / "predictions.npz", rows=json.dumps(test), rows_reglage=json.dumps(val), **final,
+             **{f"reglage_{v}": P for v, P in views.items()})
     ck.unlink(missing_ok=True)
     say("\nfini :", out / "mvit_actions.pt")
 
@@ -265,7 +349,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--travail", type=pathlib.Path, default=ROOT / "data/gpu")
     ap.add_argument("--sortie", type=pathlib.Path, default=ROOT / "models")
-    ap.add_argument("--passages", type=int, default=12)
+    ap.add_argument("--passages", type=int, default=16)
     ap.add_argument("--lot", type=int, default=16)
     ap.add_argument("--par-passage", type=int, default=6000)
     ap.add_argument("--heures", type=float, default=7.5, help="arrete l'entrainement proprement apres ce temps")

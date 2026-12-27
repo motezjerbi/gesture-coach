@@ -231,3 +231,35 @@ def test_option_foule_juge_tout_le_monde(tmp_path):
     r = A.analyse(v, CrowdModel(), everyone=True)
     assert len(r["pistes"]) == 6
     assert all(rows[0][0] == 0 and rows[-1][1] >= r["duree"] - A.EVERYONE_STEP for rows in r["pistes"].values())
+
+
+def test_deuxieme_entrainement_sans_melange():
+    from scripts import train_gpu as G
+    v = lambda day, hour, cam: f"{day}.{hour}-05-00.{hour}-10-00.school.{cam}"
+    assert G.part(v("2018-03-05", 11, "G421")) == "test"
+    assert G.part(v("2018-03-05", 11, "G330")) is None             # autre camera, mais jour de test
+    assert G.part(v("2018-03-11", 11, "G421")) == "reglage"
+    assert G.part(v("2018-03-11", 11, "G330")) is None             # meme moment que le reglage
+    assert G.part(v("2018-03-12", 10, "G421")) is None             # camera de test
+    assert G.part(v("2018-03-12", 10, "G330")) == "appr"
+
+
+def test_seuil_choisi_pour_les_fausses_alertes_voulues():
+    from scripts import train_gpu as G
+    k = list(A.ACTIONS)
+    rows = [dict(kind="camera", label="telephoner")] * 10 + [dict(kind="passant", label="autre")] * 20
+    P = np.zeros((30, len(k)))
+    phone = np.r_[np.full(8, .9), np.full(2, .55), np.full(19, .1), .62]       # un passant pris a 0,62
+    P[:, k.index("telephoner")], P[:, k.index("autre")] = phone, 1 - phone
+    view, seuil = G.choose({"corps": P * 0 + 1 / len(k), "haut": P}, rows)
+    assert (view, seuil) == ("haut", 0.3)                                      # 1 sur 20 : accepte
+    rows += [dict(kind="passant", label="autre")]
+    P = np.r_[P, P[-1:]]                                                       # 2 sur 21 : trop
+    view, seuil = G.choose({"haut": P}, rows)
+    assert seuil == 0.65 and G.rates(P, rows, seuil)[0][A.PHONE] == (0.8, 1.0)
+    # memes decisions que l'application au seuil par defaut
+    Q, names = A.merge_phone(P, k)
+    assert list(G.decisions(P, A.PHONE_THRESHOLD)) == [A.decide(q, names, A.CAMERA_THRESHOLD) for q in Q]
+    lab = G.TC.spread(
+        [("f", "v", 1, 0, 1280), ("f", "v", 2, 0, 70)], 4)
+    assert len(lab) == 5 and all(e - s >= G.TC.SPAN for *_, s, e in lab)

@@ -74,14 +74,9 @@ peuvent revenir à d'autres moments. Position de la personne donnée par l'annot
   téléphoner 1/23, écran 0/20. La mesure ci-dessus la remplace.
 - Manger, boire et fumer ne sont pas annotés dans MEVA : non mesurés sur caméra fixe.
 
-### Entraînement complet sur carte graphique (27/12/2026, `scripts/train_gpu.py`)
+### Premier entraînement complet sur carte graphique (27/12/2026, `scripts/train_gpu.py` au commit f9ec00d)
 Tout MViT est réentraîné sur 3 535 extraits (caméras, passants, vidéos de près) ; 12 passages, 1 h 43 sur Kaggle.
 Test sur 9 caméras **et** 2 jours jamais vus : 301 téléphones, 144 lectures, 126 passants, et les 410 vidéos de près.
-```
-python scripts/kaggle_gpu.py envoyer      # demarre
-python scripts/kaggle_gpu.py etat
-python scripts/kaggle_gpu.py recuperer    # resultats et modele dans models/gpu/
-```
 Dès que `models/gpu/mvit_actions.pt` (65 Mo, absent du dépôt) existe, l'application l'utilise dans les deux modes et
 regarde le haut du corps des personnes debout. Sinon elle garde les couches décrites plus haut. Les actions
 reconnues ne changent pas.
@@ -123,6 +118,20 @@ De près, au seuil de 0,53, les fausses alertes sur « autre » restent à 19 % 
   monde toutes les 2 s : utile pour la lecture, mais plus lent, et plus de personnes jugées donne plus de fausses alertes.
 - Le téléphone ne progresse pas : la limite est maintenant la reconnaissance elle-même, pas le repérage.
 - Agrandir les cadres du détecteur, plus étroits que les cadres annotés, n'apporte rien (140 extraits).
+
+### Deuxième entraînement : prêt, pas encore lancé
+Le premier apprenait ses exemples par cœur (erreur d'apprentissage presque au minimum). Changements :
+- 3 377 extraits de téléphone sur caméras au lieu de 1 116, 547 lectures au lieu de 264, et environ 3 fois plus de passants ;
+- mélange d'extraits, cadrage du buste variable et moyenne glissante des poids, contre le par cœur ;
+- cadrage et seuil du téléphone choisis sur des moments **de réglage** (5 % de fausses alertes au plus). Ils viennent des
+  caméras de test, mais à d'autres jours, et ces heures sont retirées de l'apprentissage. Le seuil de la lecture reste à 0,5 ;
+- test sur les mêmes 9 caméras et 2 jours, jamais utilisés avant la mesure finale. Les 44 vidéos en font partie.
+```
+python scripts/kaggle_gpu.py envoyer      # demarre
+python scripts/kaggle_gpu.py etat
+python scripts/kaggle_gpu.py recuperer    # resultats et modele dans models/gpu2/
+```
+L'application continue d'utiliser `models/gpu/` : le nouveau modèle ne la remplacera que s'il fait mieux.
 
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ deux téléphones sur trois sont encore manqués.
