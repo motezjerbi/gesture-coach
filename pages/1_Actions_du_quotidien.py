@@ -14,7 +14,7 @@ except ImportError as e:
     st.stop()
 
 
-@st.cache_resource(show_spinner="Chargement du modèle (téléchargement d'environ 215 Mo la première fois)…")
+@st.cache_resource(show_spinner="Chargement du modèle (téléchargement d'environ 190 Mo la première fois)…")
 def get_model():
     return A.ActionModel()
 
@@ -26,15 +26,12 @@ samples = {f"{A.ACTIONS[p.parent.name]} (vidéo {i})": p
            for d in sorted((ROOT / "data/actions/essai/val").glob("*"))
            for i, p in enumerate(sorted(d.glob("*.mp4")), 1)}
 pick = st.selectbox("Ou une vidéo d'essai", ["—"] + list(samples)) if samples else "—"
-strict = st.checkbox("Mode strict : moins de fausses alertes, plus de « incertain »")
-camera = st.checkbox("Caméra fixe : personnes éloignées (plus lent)")
-everyone = st.checkbox("Foule : examiner tout le monde (bien plus lent au-delà de 4 personnes)")
 if up is None and pick == "—":
     if not samples:
         st.info("Pas de vidéo ? `python scripts/reconnaitre_actions.py --demo` en télécharge huit.")
     st.stop()
 
-key = ((up.name, up.size) if up else pick, strict, camera, everyone)
+key = (up.name, up.size) if up else pick
 if st.session_state.get("actions_key") != key:
     with tempfile.TemporaryDirectory() as d:
         if up:
@@ -45,8 +42,7 @@ if st.session_state.get("actions_key") != key:
         note = st.empty()
         try:
             with st.spinner("Analyse en cours…"):
-                res = A.analyse(src, get_model(), strict=strict, camera=camera, everyone=everyone,
-                                progress=lambda t: note.caption(f"{t:.0f} s de vidéo analysées"))
+                res = A.analyse(src, get_model(), progress=lambda t: note.caption(f"{t:.0f} s de vidéo analysées"))
                 movie = action_video.write(src, res, pathlib.Path(d) / "out.webm").read_bytes()
         except ValueError as e:
             st.error(f"Vidéo illisible : {e}")
@@ -59,12 +55,19 @@ a, b = st.columns([3, 2])
 a.video(movie, format="video/webm")
 if not tracks:
     b.warning("Aucune personne assez grande et visible assez longtemps.")
+b.markdown(f"**{len(tracks)} personne{'s' if len(tracks) > 1 else ''} dans la vidéo**" if tracks else "")
+calm = []
 for tid, rows in tracks.items():
+    seg = A.segments([r[:3] for r in rows])
+    if all(lab in (A.OTHER, A.UNSURE) for *_, lab in seg):
+        calm.append(tid)
+        continue
     b.markdown(f"**Personne {tid}**")
-    for x, y, lab in A.segments([r[:3] for r in rows]):
+    for x, y, lab in seg:
         b.write(f"{x:.0f} à {y:.0f} s : {A.NAMES.get(lab, lab)}")
-used = [n for n, on in (("strict", strict), ("caméra fixe", camera), ("foule", everyone)) if on]
-st.caption("Réglages de cette analyse : " + (", ".join(used) or "aucune case cochée") + ".")
+if calm:
+    b.markdown("**Aucune action connue repérée**")
+    b.write("Personne " + ", ".join(map(str, calm)))
 st.caption("Modèle réentraîné." if get_model().tuned else "Modèle de base : le modèle réentraîné "
            "est absent du dossier models/.")
 st.caption("Les personnes sont numérotées dans cette vidéo seulement, sans être identifiées. La vidéo déposée "

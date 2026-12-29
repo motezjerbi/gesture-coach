@@ -20,8 +20,8 @@ class FakeModel:
         self.conf, self.head = conf, (None, None, list(A.ACTIONS), 0.5)
         self.head_camera, self.tuned, self.phone_threshold = self.head, False, A.PHONE_THRESHOLD
 
-    def people(self, img, camera=False):
-        return [np.array([20, 20, 100, 220], float)]
+    def detect(self, img):
+        return np.array([[20, 20, 100, 220]], float), np.array([0.9])
 
     def embed(self, clips):
         assert all(c.shape == (A.CLIP_LEN, A.SIZE, A.SIZE, 3) for c in clips)
@@ -96,7 +96,7 @@ def test_segments_fusionnes():
 
 def test_mode_strict(tmp_path):
     v = make_video(tmp_path / "v.avi", n=90)
-    assert A.analyse(v, FakeModel(conf=0.7))["pistes"][1][0][2] == "telephoner"
+    assert A.analyse(v, FakeModel(conf=0.78))["pistes"][1][0][2] == "telephoner"
     assert A.analyse(v, FakeModel(conf=0.7), strict=True)["pistes"][1][0][2] == A.UNSURE
 
 
@@ -121,8 +121,8 @@ def test_video_annotee_garde_la_duree_d_une_video_lente(tmp_path):
 class CrowdModel(FakeModel):
     calls = 0
 
-    def people(self, img, camera=False):
-        return [np.array([50 * i, 20, 50 * i + 40, 220], float) for i in range(6)]
+    def detect(self, img):
+        return np.array([[50 * i, 20, 50 * i + 40, 220] for i in range(6)], float), np.full(6, 0.9)
 
     def embed(self, clips):
         CrowdModel.calls += len(clips)
@@ -141,7 +141,7 @@ def test_foule_calcul_limite_sans_trou(tmp_path):
 def test_mode_camera(tmp_path):
     from src import action_video
     v = make_video(tmp_path / "v.avi", n=90, size=(1600, 900))
-    r = A.analyse(v, FakeModel(), camera=True)
+    r = A.analyse(v, FakeModel())
     assert r["taille"] == (900, 1600) and r["pistes"]
     out = action_video.write(v, r, tmp_path / "o.webm")
     assert next(A.iter_frames(out, max_side=4000))[1].shape[1] == A.MAX_SIDE
@@ -160,18 +160,21 @@ def test_cadre_a_la_bonne_echelle_en_mode_camera(tmp_path):
     seen, old = [], action_video.draw
     action_video.draw = lambda img, items: seen.extend(b for _, b, _ in items) or old(img, items)
     try:
-        action_video.write(v, A.analyse(v, FakeModel(), camera=True), tmp_path / "o.webm")
+        action_video.write(v, A.analyse(v, FakeModel()), tmp_path / "o.webm")
     finally:
         action_video.draw = old
     assert seen[0] == pytest.approx(np.array([20, 20, 100, 220]) * 0.6)
 
 
-def test_mode_camera_reunit_les_deux_usages_du_telephone(tmp_path):
+def test_les_deux_usages_du_telephone_comptent_ensemble():
     P, names = A.merge_phone([[0, 0, .3, .5, 0, .1, 0, .1]], list(A.ACTIONS))
     assert A.decide(P[0], names, 0.5) == A.PHONE and P.sum() == pytest.approx(1)
     assert A.decide([0.3, 0.7], [A.OTHER, A.PHONE], 0.5) == A.UNSURE      # seuil plus severe
-    r = A.analyse(make_video(tmp_path / "v.avi", n=90), FakeModel(), camera=True)
-    assert r["pistes"][1][0][2] == A.PHONE and A.PHONE in A.NAMES
+    k = list(A.ACTIONS)
+    assert A.name_action([0, 0, .4, .4, 0, .1, 0, .1], k)[0] == A.PHONE           # lequel ? pas net
+    assert A.name_action([0, 0, .8, .05, 0, .1, 0, .05], k) == ("telephoner", pytest.approx(.85))
+    assert A.name_action([0, 0, .3, .3, 0, .1, 0, .3], k)[0] == A.UNSURE
+    assert {A.PHONE, *k} <= set(A.NAMES)
 
 
 def test_haut_du_corps_seulement_si_debout():
@@ -224,16 +227,16 @@ def test_sortie_du_detecteur_camera():
     for i, score, person in ((9, .9, 1), (10, .8, 1), (30, .9, 0), (60, .1, 1)):
         out[i, 2:4], out[i, 4], out[i, 5] = np.log([3, 4]), score, person
     out[10, 0] = -1                                                   # meme centre que le premier
-    b = A.yolox_people(out, (64, 64), 0.2)
-    assert b.tolist() == pytest.approx(np.array([[-4, -8, 20, 24]])) if len(b) == 1 else False
-    assert A.yolox_people(out * 0, (64, 64), 0.2).shape == (0, 4)
+    b, score = A.yolox_people(out, (64, 64), 0.2)
+    assert b.tolist() == pytest.approx(np.array([[-4, -8, 20, 24]])) and score == pytest.approx([0.9])
+    assert A.yolox_people(out * 0, (64, 64), 0.2)[0].shape == (0, 4)
 
 
-def test_option_foule_juge_tout_le_monde(tmp_path):
+def test_foule_tout_le_monde_est_juge(tmp_path):
     v = make_video(tmp_path / "v.avi", n=300)
-    r = A.analyse(v, CrowdModel(), everyone=True)
+    r = A.analyse(v, CrowdModel())
     assert len(r["pistes"]) == 6
-    assert all(rows[0][0] == 0 and rows[-1][1] >= r["duree"] - A.EVERYONE_STEP for rows in r["pistes"].values())
+    assert all(rows[0][0] <= 1.1 and rows[-1][1] >= r["duree"] - 2.2 for rows in r["pistes"].values())
 
 
 def test_deuxieme_entrainement_sans_melange():
@@ -266,3 +269,36 @@ def test_seuil_choisi_pour_les_fausses_alertes_voulues():
     lab = G.TC.spread(
         [("f", "v", 1, 0, 1280), ("f", "v", 2, 0, 70)], 4)
     assert len(lab) == 5 and all(e - s >= G.TC.SPAN for *_, s, e in lab)
+
+
+RED, BLUE = (np.eye(136, dtype=np.float32)[i] for i in (3, 90))
+
+
+def follow(steps):
+    """steps : [(image, [(boite, confiance, couleurs)])]"""
+    t = A.PeopleTracker()
+    for f, d in steps:
+        t.update(f, np.array([b for b, *_ in d], float).reshape(-1, 4), [s for _, s, _ in d], [c for *_, c in d])
+    return t, t.finish(steps[-1][0] + 1)
+
+
+def test_un_reflet_peu_sur_n_est_pas_une_personne():
+    t, _ = follow([(f, [([0, 0, 40, 100], .9 if f == 8 else .3, RED), ([300, 0, 340, 100], .4, BLUE)])
+                   for f in range(0, 60, 4)])
+    assert len(t.tracks) == 1 and min(t.tracks[0].boxes) == 8 and t.tracks[0].last == 56   # .3 suffit pour continuer
+
+
+def test_personne_cachee_garde_son_numero_sauf_si_elle_a_change():
+    def steps(color):
+        return [(f, [([0, 0, 40, 100], .9, RED)] if f < 24 else [([30, 0, 70, 100], .9, color)] if f >= 44 else [])
+                for f in range(0, 72, 4)]
+    t, become = follow(steps(RED))
+    assert len(t.tracks) == 1 and become == {1: 1, 2: 1}
+    assert t.tracks[0].box_at(34) is None and t.tracks[0].box_at(22) is not None           # rien pendant l'absence
+    assert len(follow(steps(BLUE))[0].tracks) == 2
+
+
+def test_apparition_trop_breve_ignoree():
+    t, become = follow([(f, [([0, 0, 40, 100], .9, RED)] + ([([300, 0, 340, 100], .9, BLUE)] if f in (8, 12) else []))
+                        for f in range(0, 60, 4)])
+    assert len(t.tracks) == 1 and become == {1: 1}

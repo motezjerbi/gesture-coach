@@ -28,8 +28,6 @@ if __name__ == "__main__":
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--sans-video", action="store_true", help="n'ecrit pas la video annotee (plus rapide)")
     ap.add_argument("--strict", action="store_true", help="moins de fausses alertes, plus de « incertain »")
-    ap.add_argument("--camera", action="store_true", help="camera fixe, personnes eloignees (plus lent)")
-    ap.add_argument("--foule", action="store_true", help="examine tout le monde, meme dans une foule (bien plus lent)")
     a = ap.parse_args()
     vids = list(a.videos) + (demo_videos() if a.demo else [])
     if not vids:
@@ -41,10 +39,12 @@ if __name__ == "__main__":
     (ROOT / "outputs").mkdir(exist_ok=True)
     for v in vids:
         t = time.time()
-        r = A.analyse(v, model, strict=a.strict, camera=a.camera, everyone=a.foule)
+        r = A.analyse(v, model, strict=a.strict)
         print(f"\n=== {v.stem} ({r['duree']:.0f} s de video, analysee en {time.time() - t:.0f} s) ===")
         if not r["pistes"]:
             print("  aucune personne assez grande et visible assez longtemps")
+        else:
+            print(f"  {len(r['pistes'])} personne(s)")
         for tid, rows in r["pistes"].items():
             print(f"  P{tid} : " + ", ".join(f"{x:.0f}-{y:.0f} s {A.NAMES.get(l, l)}"
                                             for x, y, l in A.segments([q[:3] for q in rows])))

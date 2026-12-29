@@ -7,14 +7,14 @@ fumer, lire, se brosser les dents, ou « autre chose ». Indépendant du coach d
 ```
 python scripts/reconnaitre_actions.py --demo          # 8 vraies vidéos téléchargées
 python scripts/reconnaitre_actions.py ma_video.mp4    # ajoutez --strict pour moins de fausses alertes
-python scripts/reconnaitre_actions.py --camera v.mp4  # caméra fixe, personnes éloignées (plus lent)
-python scripts/reconnaitre_actions.py --camera --foule v.mp4  # examine tout le monde, bien plus lent
 streamlit run app.py                                  # page « Actions du quotidien » à gauche
 ```
+Aucun réglage : l'application traite de la même façon les personnes proches et éloignées, et compte les personnes.
 Sans carte graphique : environ 1 s de calcul par personne et par seconde de vidéo (4 cœurs).
 
 ## Comment ça marche
-1. Détection des personnes (Faster R-CNN MobileNet ; YOLOX-s en mode caméra), puis suivi par recouvrement des cadres.
+1. Détection des personnes (YOLOX-s), puis suivi par la position et les couleurs des vêtements. Une détection peu sûre
+   (reflet, panneau) prolonge un suivi mais ne crée pas de personne ; une personne cachée un instant garde son numéro.
 2. Pour chaque personne, un extrait de 2,1 s (16 images) toutes les secondes environ.
 3. MViT v2, déjà entraîné sur Kinetics-400, décrit l'extrait. Il n'est pas modifié (sauf modèle réentraîné, voir plus bas).
 4. Une couche linéaire apprise ici (`assets/actions_head.npz`, 26 Ko) choisit l'action.
@@ -152,13 +152,33 @@ Si la file d'attente de Kaggle bloque : `python scripts/kaggle_gpu.py annuler`, 
 dans Google Colab (version allégée ; garde son travail sur Google Drive et reprend après une coupure). Pas encore essayé
 dans Colab même.
 
+### Version automatique, sans réglage (29/12/2026)
+Les options `--camera` et `--foule` des mesures ci-dessus n'existent plus. Mêmes 44 vidéos, même modèle, contre `--foule` :
+
+| | Avant (`--foule`) | Automatique |
+|---|---|---|
+| Écart moyen sur le nombre de personnes, par vidéo | 6,2 | 2,9 |
+| Personnes annotées trouvées (sur 260) | 200 | 188 |
+| Téléphone trouvé au moment annoté (sur 20) | 6 | 9 |
+| Lecture trouvée au moment annoté (sur 10) | 4 | 3 |
+| Passants avec au moins une fausse alerte | 11 sur 76 | 5 sur 55 |
+| Calcul total | 2 163 s | 1 597 s |
+
+- Règles du suivi choisies sur 24 autres vidéos (écart de 6,1 à 2,0). L'écart compare aux personnes annotées dans MEVA ;
+  certaines personnes réelles n'y sont pas annotées, le vrai écart est donc sans doute plus petit.
+- Le prix à payer : une personne presque toujours mal visible n'est plus comptée ni jugée.
+- De près (410 vidéos), YOLOX remplace l'ancien détecteur : 81 % de bonnes réponses contre 80 %. Avec les seuils,
+  fausses alertes sur « autre » : 18 % contre 19 %. Dans 12 vidéos, aucune personne n'est trouvée.
+- Les deux usages du téléphone comptent ensemble ; l'usage est précisé s'il est net (80 %), sinon « utiliser son téléphone ».
+
 ## Limites
-- **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ deux téléphones sur trois sont encore manqués.
+- **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.
 - Les fausses alertes sont comptées par extrait de 2 s : sur une caméra qui tourne en continu, elles s'accumulent.
 - « Boire » est appris sur des vidéos d'alcool (petits verres, bière, vin) : l'eau ou le café restent à vérifier.
 - Quand on mange et boit à la même table, les deux se confondent.
-- Au-delà de 4 personnes, elles sont jugées à tour de rôle : une action courte peut être manquée, sauf avec `--foule`.
-- Les numéros de personne peuvent changer si quelqu'un est caché ou si le plan change.
+- Au-delà de 4 personnes, elles sont jugées à tour de rôle, toutes les 2 s : une action courte peut être manquée.
+- Le nombre de personnes peut se tromper d'une ou deux, surtout en foule : quelqu'un compté deux fois (caché puis revenu,
+  manteau posé à côté) ou deux personnes aux vêtements proches réunies sous le même numéro.
 
 ## Droits et vie privée
 - Aucune identification : pas de reconnaissance de visage, les numéros ne valent que pour la vidéo en cours.
