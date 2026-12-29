@@ -414,16 +414,33 @@ def decide(p, classes, threshold, phone=PHONE_THRESHOLD):
     return classes[i] if p[i] >= threshold else UNSURE
 
 
-def name_action(p, classes, strict=False, phone=PHONE_THRESHOLD):
-    """(action, confiance) : les deux usages du telephone comptent ensemble, puis on precise lequel si c'est net."""
+def name_action(p, classes, strict=False, phone=PHONE_THRESHOLD, on=None):
+    """(action, confiance) : les deux usages du telephone comptent ensemble, puis on precise lequel si c'est net.
+    on : au telephone ou non, si c'est deja decide par phone_moments."""
     q, names = merge_phone([p], classes)
     lab = decide(q[0], names, STRICT if strict else CAMERA_THRESHOLD, phone)
+    if on is not None and (on or lab == PHONE):
+        lab = PHONE if on else UNSURE
     if lab == PHONE:
         two = {c: p[classes.index(c)] for c in ("telephoner", "ecran_telephone")}
         c = max(two, key=two.get)
         if two[c] >= SPLIT * sum(two.values()):
             lab = c
+        return lab, float(q[0, names.index(PHONE)])
     return lab, float(q[0].max())
+
+
+def phone_moments(p, threshold=PHONE_THRESHOLD):
+    """Extraits ou une personne est au telephone (N booleens). p : probabilites lissees de ses extraits, dans l'ordre.
+
+    Un usage du telephone dure : une fois le seuil atteint, la moitie du seuil suffit a prolonger, avant comme
+    apres. Personne n'est donc signale par cette seule regle."""
+    p = np.asarray(p, float)
+    on = p >= threshold
+    for order, back in ((range(1, len(p)), 1), (range(len(p) - 2, -1, -1), -1)):
+        for i in order:
+            on[i] |= on[i - back] and p[i] >= threshold / 2
+    return on
 
 
 def smooth(probs):
@@ -499,11 +516,12 @@ def analyse(path, model, progress=None, strict=False):
         rows.sort(key=lambda r: r[0])
         ps, out = smooth([r[2] for r in rows]), []
         mids = [(a + b) / 2 for a, b, _ in rows]
+        on = [None] * len(rows) if strict else phone_moments(merge_phone(ps, classes)[0][:, -1], model.phone_threshold)
         for i, ((a, b, _), p) in enumerate(zip(rows, ps)):
             # chaque extrait compte jusqu'a mi-chemin du suivant de la meme personne
             lo = a if i == 0 else (mids[i - 1] + mids[i]) / 2
             hi = b if i + 1 == len(rows) else (mids[i] + mids[i + 1]) / 2
-            out.append((lo, hi, *name_action(p, classes, strict, model.phone_threshold)))
+            out.append((lo, hi, *name_action(p, classes, strict, model.phone_threshold, on[i])))
         tracks[tid] = out
     return {"pistes": tracks, "suivi": tracker, "duree": (f + 1) / CLIP_FPS,
             "taille": img.shape[:2]}

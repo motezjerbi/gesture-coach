@@ -302,3 +302,19 @@ def test_apparition_trop_breve_ignoree():
     t, become = follow([(f, [([0, 0, 40, 100], .9, RED)] + ([([300, 0, 340, 100], .9, BLUE)] if f in (8, 12) else []))
                         for f in range(0, 60, 4)])
     assert len(t.tracks) == 1 and become == {1: 1}
+
+
+def test_telephone_suivi_dans_la_duree():
+    def on(p):
+        return A.phone_moments(p, 0.6).tolist()
+    assert on([.1, .35, .45, .9, .4, .35, .2, .35]) == [False] + [True] * 5 + [False] * 2      # avant et apres
+    assert not any(on([.55] * 8))                                                               # jamais sur : rien
+    assert on([.9]) == [True] and on([.1]) == [False]
+
+
+def test_nom_du_telephone_selon_la_duree():
+    k = list(A.ACTIONS)
+    p = [0, 0, .05, .4, 0, .05, 0, .5]
+    assert A.name_action(p, k)[0] == A.OTHER and A.name_action(p, k, on=True) == ("ecran_telephone", pytest.approx(.45))
+    assert A.name_action([0, 0, .8, 0, 0, .1, 0, .1], k, on=False)[0] == A.UNSURE
+    assert A.name_action([0, 0, .1, 0, 0, .8, 0, .1], k, on=False)[0] == "lire"

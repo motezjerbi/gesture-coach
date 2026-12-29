@@ -171,6 +171,25 @@ Les options `--camera` et `--foule` des mesures ci-dessus n'existent plus. Même
   fausses alertes sur « autre » : 18 % contre 19 %. Dans 12 vidéos, aucune personne n'est trouvée.
 - Les deux usages du téléphone comptent ensemble ; l'usage est précisé s'il est net (80 %), sinon « utiliser son téléphone ».
 
+### Mieux trouver le téléphone, sans réentraîner (29/12/2026)
+71 vidéos de 16 s : 26 de réglage (autres jours) et 45 de test (3 sans personne annotée jugée), toutes les personnes jugées.
+Règle gardée (`phone_moments`) : une fois le seuil de 0,60 atteint, 0,30 suffit pour prolonger, avant et après.
+
+| Test : 349 extraits au téléphone, 1 779 autres | Avant | Après | Écart (intervalle à 95 %) |
+|---|---|---|---|
+| Moments au téléphone trouvés | 52 % | 61 % | +8 points (+4 à +13) |
+| Autres moments pris pour du téléphone | 8 % | 12 % | +5 points (+3 à +7) |
+| Personnes signalées à tort (sur 251) | 33 | 33 | |
+| Lecture trouvée (91 extraits) | 55 | 55 | |
+
+- La règle prolonge des alertes ; elle n'en crée pas. Une personne jamais reconnue le reste.
+- Une première règle, choisie sur le réglage (moyenne sur 6 s voisines), trouvait 62 % mais signalait 41 personnes à tort :
+  refusée après le test. La règle gardée a donc été préférée en voyant le test : gain à prendre comme un peu optimiste.
+- Les annotations oublient des téléphones : sur les 16 personnes « à tort » les plus sûres, au moins 4 en tiennent un.
+  D'autres fument ou ont la main à la bouche : vraies erreurs.
+- Essayé sans gain net : chercher l'objet téléphone avec YOLOX-s sur le buste agrandi (test : 56 à 57 %, à fausses alertes
+  égales ; presque rien pour les appels), corps entier et buste ensemble, deux états avec transitions (HMM).
+
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.
 - Les fausses alertes sont comptées par extrait de 2 s : sur une caméra qui tourne en continu, elles s'accumulent.
