@@ -318,3 +318,9 @@ def test_nom_du_telephone_selon_la_duree():
     assert A.name_action(p, k)[0] == A.OTHER and A.name_action(p, k, on=True) == ("ecran_telephone", pytest.approx(.45))
     assert A.name_action([0, 0, .8, 0, 0, .1, 0, .1], k, on=False)[0] == A.UNSURE
     assert A.name_action([0, 0, .1, 0, 0, .8, 0, .1], k, on=False)[0] == "lire"
+
+
+def test_gros_plan_visage_et_mains():
+    debout, assis = A.close_up([100, 50, 160, 250]), A.close_up([100, 50, 220, 170])
+    assert debout.tolist() == pytest.approx([88, 50, 172, 134])                    # haut du corps, carre, centre
+    assert assis[3] - assis[1] == pytest.approx(0.62 * 120) and assis[1] == 50

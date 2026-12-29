@@ -295,6 +295,15 @@ def upper(box):
     return b
 
 
+def close_up(box):
+    """Gros plan carre sur le visage et les mains : haut de la personne, un peu plus large si elle est assise."""
+    x1, y1, x2, y2 = box
+    h = y2 - y1
+    side = h * (0.42 if h >= 1.5 * (x2 - x1) else 0.62)
+    mid = (x1 + x2) / 2
+    return np.array([mid - side / 2, y1, mid + side / 2, y1 + side])
+
+
 def crop_clip(frames, box, low_height=None):
     """(CLIP_LEN, 224, 224, 3) uint8 centre sur la personne, bandes noires si le carre deborde.
     low_height : simule une personne vue de loin, haute de low_height pixels."""

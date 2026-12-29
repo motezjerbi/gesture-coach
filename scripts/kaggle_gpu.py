@@ -1,19 +1,22 @@
 """Lance l'entrainement complet sur une carte graphique gratuite de Kaggle, depuis votre terminal.
 
-    python scripts/kaggle_gpu.py envoyer      # demarre (plusieurs heures, PC eteint possible)
+    python scripts/kaggle_gpu.py envoyer      # demarre le deuxieme modele (plusieurs heures, PC eteint possible)
     python scripts/kaggle_gpu.py etat         # ou en est-il ?
     python scripts/kaggle_gpu.py annuler      # retire l'envoi tant qu'il attend dans la file de Kaggle
-    python scripts/kaggle_gpu.py recuperer    # a la fin : resultats et modele dans models/gpu2/
+    python scripts/kaggle_gpu.py recuperer    # a la fin : resultats et modele dans models/gros_plan/
 
+Le deuxieme modele ne voit que le visage et les mains. Le premier (carnet gesture-coach-actions-2) est relu sur
+Kaggle pour mesurer les deux ensemble.
 Il faut la cle ~/.kaggle/kaggle.json et un compte Kaggle au numero de telephone verifie.
 Le carnet cree est prive. Il utilise le quota gratuit de carte graphique (30 h par semaine).
 """
 import json, pathlib, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SLUG = "gesture-coach-actions-2"       # un carnet par entrainement : le premier reste intact
+SLUG = "gesture-coach-gros-plan"       # un carnet par entrainement : les precedents restent intacts
+FIRST = "gesture-coach-actions-2"      # carnet du premier modele
 REPO = "https://github.com/motezjerbi/gesture-coach.git"
 BRANCH = "claude/project-thread-yedx3c"
-OUT = ROOT / "models/gpu2"
+OUT = ROOT / "models/gros_plan"
 
 RUN = f'''import subprocess
 def run(*c):
@@ -21,7 +24,8 @@ def run(*c):
     subprocess.run(c, check=True)
 run("ffmpeg", "-version")
 run("git", "clone", "--depth", "1", "-b", "{BRANCH}", "{REPO}", "/tmp/gesture-coach")
-run("python", "-u", "/tmp/gesture-coach/scripts/train_gpu.py", "--exiger-gpu", "--travail", "/tmp/gpu", "--sortie", "/kaggle/working")
+run("python", "-u", "/tmp/gesture-coach/scripts/train_gpu.py", "--exiger-gpu", "--travail", "/tmp/gpu", "--sortie", "/kaggle/working",
+    "--gros-plan", "--premier", "/kaggle/input")
 '''
 
 
@@ -36,7 +40,7 @@ def metadata(user):
     return {"id": f"{user}/{SLUG}", "title": SLUG, "code_file": "run.py", "language": "python",
             "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_internet": True,
             "machine_shape": "NvidiaTeslaT4", "dataset_sources": [], "competition_sources": [],
-            "kernel_sources": [], "model_sources": []}
+            "kernel_sources": [f"{user}/{FIRST}"], "model_sources": []}
 
 
 def kaggle(*args):

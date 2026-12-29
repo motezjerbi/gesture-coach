@@ -6,6 +6,9 @@ Prevu pour Kaggle (voir scripts/kaggle_gpu.py). Etapes : preparer les extraits, 
 seuil du telephone sur des moments de reglage, puis mesurer une seule fois sur des cameras et des jours jamais vus.
 Le nombre de passages est fixe d'avance : le test ne sert a aucun choix.
 Ecrit mvit_actions.pt (~70 Mo) et resultats.txt.
+
+Avec --gros-plan : entraine un deuxieme modele qui ne voit que le visage et les mains, puis le mesure seul et reuni
+avec le premier (--premier : dossier ou chercher son mvit_actions.pt). Ecrit mvit_gros_plan.pt.
 """
 import argparse, collections, json, os, pathlib, shutil, subprocess, sys, tarfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -200,9 +203,24 @@ def prepare(work, plan=PLAN, save=None, side=2 * SIDE):
 
 
 # ---------------- donnees ----------------
+VIEWS = {"corps": lambda b: b, "haut": A.upper, "gros_plan": A.close_up}
+
+
+def zoom(box, k):
+    """Boite de meme centre, k fois plus grande."""
+    c, d = (box[:2] + box[2:]) / 2, (box[2:] - box[:2]) / 2 * k
+    return np.r_[c - d, c + d]
+
+
+def together(P, Q):
+    """Avis de deux modeles reunis : moyenne geometrique, a poids egal (rien a regler)."""
+    z = np.sqrt((np.asarray(P) + 1e-3) * (np.asarray(Q) + 1e-3))
+    return z / z.sum(1, keepdims=True)
+
+
 class Clips(torch.utils.data.Dataset):
     def __init__(self, root, rows, view=None):
-        self.root, self.rows, self.view = root, rows, view      # view None : augmentation
+        self.root, self.rows, self.view = root, rows, view      # view None ou « +gros_plan » : augmentation
 
     def __len__(self):
         return len(self.rows)
@@ -210,9 +228,12 @@ class Clips(torch.utils.data.Dataset):
     def __getitem__(self, i):
         r = self.rows[i]
         fr, box = load(self.root / r["f"])
-        if self.view is None:
+        if self.view in (None, "+gros_plan"):
             g = np.random.default_rng(torch.randint(2 ** 31, (1,)).item())
-            if g.random() < 0.5:
+            if self.view and g.random() < 0.85:
+                box = A.close_up(box)
+                box = zoom(box, g.uniform(0.8, 1.3))
+            elif g.random() < 0.5 or self.view:
                 box = A.upper(box)
                 box[3] += (box[3] - box[1]) * g.uniform(-0.2, 0.2)      # plus ou moins de buste
             w, h = box[2] - box[0], box[3] - box[1]
@@ -226,7 +247,7 @@ class Clips(torch.utils.data.Dataset):
                 x = np.repeat(x.mean(-1, keepdims=True), 3, -1)
             x = x.astype(np.uint8)
         else:
-            x = A.crop_clip(fr, A.upper(box) if self.view == "haut" else box)
+            x = A.crop_clip(fr, VIEWS[self.view](box))
         return torch.from_numpy(np.ascontiguousarray(x)), CLASSES.index(r["label"])
 
 
@@ -292,11 +313,11 @@ def rates(P, rows, seuil):
     return res, mean(d[o] == A.PHONE), mean(~np.isin(d[o], [A.OTHER, A.UNSURE]))
 
 
-def choose(views, rows):
+def choose(views, rows, low=0.30):
     """Cadrage et seuil du telephone, sur le reglage seulement : le plus de telephones trouves pour FALSE_ALARMS."""
     best = None
     for view, P in views.items():
-        for t in np.arange(0.30, 0.96, 0.05).round(2):
+        for t in np.arange(low, 0.96, 0.05).round(2):
             res, fa, _ = rates(P, rows, t)
             if fa <= FALSE_ALARMS and (best is None or res[A.PHONE][0] > best[0]):
                 best = res[A.PHONE][0], view, float(t)
@@ -310,7 +331,8 @@ def mix(x, y, rng):
     return lam * x + (1 - lam) * x[idx], y[idx], lam
 
 
-def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False, keep_every=1):
+def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False, keep_every=1,
+          close=False, first=None):
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     workers = min(4, os.cpu_count() or 1) if dev == "cuda" else 0
     rows, root, t0 = json.loads((work / "index.json").read_text()), work / "clips", time.time()
@@ -322,6 +344,8 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
     tr, val, test = ([r for r in rows if r["part"] == p] for p in ("appr", "reglage", "test"))
     say(f"{len(tr)} extraits d'apprentissage, {len(val)} de reglage, {len(test)} de test (cameras et jours jamais vus)")
     say(collections.Counter((r["kind"], r["label"]) for r in tr))
+    if close:
+        say("gros plan ; premier modele :", first or "INTROUVABLE")
 
     net = build().to(dev)
     par = torch.nn.DataParallel(net) if dev == "cuda" and torch.cuda.device_count() > 1 else net
@@ -361,7 +385,7 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
     for e in range(e0, epochs):
         par.train()
         sampler = torch.utils.data.WeightedRandomSampler(w, per_epoch, generator=torch.Generator().manual_seed(e))
-        dl = torch.utils.data.DataLoader(Clips(root, tr), batch, sampler=sampler, num_workers=workers, drop_last=True)
+        dl = torch.utils.data.DataLoader(Clips(root, tr, "+gros_plan" if close else None), batch, sampler=sampler, num_workers=workers, drop_last=True)
         tot_l = n = 0
         for x, y in dl:
             opt.zero_grad(set_to_none=True)
@@ -386,6 +410,10 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
             say("temps limite atteint : entrainement ecourte")
             break
     net.load_state_dict(avg.module.state_dict())
+    if close:
+        measure_close(net, par, root, val, test, first, out, say, dev, batch, workers)
+        ck.unlink(missing_ok=True)
+        return say("\nfini :", out / "mvit_gros_plan.pt")
     views = {v: predict(par, root, val, v, dev, batch, workers) for v in ("corps", "haut")}
     view, seuil = choose(views, val)
     say(f"\nCHOISI SUR LE REGLAGE : cadrage « {view} », seuil du telephone {seuil:.2f}")
@@ -404,6 +432,38 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
              **{f"reglage_{v}": P for v, P in views.items()})
     ck.unlink(missing_ok=True)
     say("\nfini :", out / "mvit_actions.pt")
+
+
+def measure_close(net, par, root, val, test, first, out, say, dev, batch, workers):
+    """Deuxieme modele : seuil du telephone choisi sur le reglage, seul et reuni avec le premier, puis test."""
+    state = {k: v.half() if v.is_floating_point() else v for k, v in net.state_dict().items()}
+    keep = {"etat": state, "classes": CLASSES, "cadrage": "gros_plan"}
+    torch.save(keep, out / "mvit_gros_plan.pt")          # avant la mesure : une panne ne fait rien perdre
+    P = {"gros_plan": {n: predict(par, root, rs, "gros_plan", dev, batch, workers) for n, rs in (("reglage", val), ("test", test))}}
+    if first:
+        z = torch.load(first, map_location="cpu", weights_only=True)
+        assert list(z["classes"]) == CLASSES
+        net.load_state_dict(z["etat"])
+        P["premier"] = {n: predict(par, root, rs, z["cadrage"], dev, batch, workers)
+                        for n, rs in (("reglage", val), ("test", test))}
+        P["premier_gros_plan"] = {n: predict(par, root, rs, "gros_plan", dev, batch, workers)
+                                  for n, rs in (("reglage", val), ("test", test))}
+        P["reunis"] = {n: together(P["premier"][n], P["gros_plan"][n]) for n in ("reglage", "test")}
+    else:
+        say("premier modele introuvable : le deuxieme est mesure seul")
+    np.savez(out / "predictions.npz", rows=json.dumps(test), rows_reglage=json.dumps(val),
+             **{f"{m}_{n}": p for m, d in P.items() for n, p in d.items()})
+    seuils = {}
+    for m, d in P.items():
+        seuils[m] = choose({m: d["reglage"]}, val, 0.10)[1]      # deux avis reunis sont plus prudents
+        for n, rs in (("reglage", val), ("test", test)):
+            res, fa, alert = rates(d[n], rs, seuils[m])
+            say(f"{m}, {n}, seuil {seuils[m]:.2f} : " + ", ".join(
+                f"{A.NAMES[c]} trouve {100 * a:.0f} % / juste {100 * b:.0f} %" for c, (a, b) in res.items())
+                + f" | fausses alertes {100 * alert:.0f} %, dont telephone {100 * fa:.0f} %")
+        score(d["test"], test, say, f"TEST, {m}")
+    torch.save({**keep, "seuil_telephone": seuils["gros_plan"], "seuil_reunis": seuils.get("reunis")},
+               out / "mvit_gros_plan.pt")
 
 
 def features(net, root, rows, dev, batch, workers):
@@ -429,6 +489,8 @@ if __name__ == "__main__":
     ap.add_argument("--allege", action="store_true", help="moins d'extraits d'apprentissage, images plus petites")
     ap.add_argument("--preparer", action="store_true", help="prepare les extraits sans entrainer (carte graphique inutile)")
     ap.add_argument("--garder-tous-les", type=int, default=1, help="passages entre deux points de reprise")
+    ap.add_argument("--gros-plan", action="store_true", help="deuxieme modele : visage et mains seulement")
+    ap.add_argument("--premier", type=pathlib.Path, help="dossier ou chercher mvit_actions.pt, le premier modele")
     a = ap.parse_args()
     if a.exiger_gpu:
         try:
@@ -438,7 +500,8 @@ if __name__ == "__main__":
         print("carte graphique :", [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())], flush=True)
     a.travail.mkdir(parents=True, exist_ok=True), a.sortie.mkdir(parents=True, exist_ok=True)
     if not (a.travail / "index.json").exists():
-        prepare(a.travail, LIGHT if a.allege else PLAN, a.sauvegarde, 384 if a.allege else 2 * SIDE)
+        prepare(a.travail, LIGHT if a.allege else PLAN, a.sauvegarde, 384 if a.allege else 768 if a.gros_plan else 2 * SIDE)
     if a.preparer:
         sys.exit(print("Extraits prets : il reste l'entrainement, avec une carte graphique."))
-    train(a.travail, a.sortie, a.passages, a.lot, a.par_passage, a.heures, keep_every=a.garder_tous_les)
+    train(a.travail, a.sortie, a.passages, a.lot, a.par_passage, a.heures, keep_every=a.garder_tous_les,
+          close=a.gros_plan, first=next(iter(sorted(a.premier.rglob("mvit_actions.pt"))), None) if a.premier else None)
