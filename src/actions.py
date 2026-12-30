@@ -21,7 +21,7 @@ HEAD_FILE = ROOT / "assets/actions_head.npz"
 CAMERA_HEAD_FILE = ROOT / "assets/actions_head_camera.npz"   # appris aussi sur des cameras fixes (train_camera.py)
 # MViT reentraine en entier (train_gpu.py), facultatif : le deuxieme entrainement s'il est la, sinon le premier
 CLOSE_FILE = ROOT / "models/gros_plan/mvit_gros_plan.pt"    # deuxieme modele : visage et mains, pour le telephone
-CLOSE_FROM = 0.02        # en dessous, le premier modele exclut le telephone : gros plan inutile, calcul economise
+CLOSE_FROM = 0.10        # en dessous, le premier modele exclut le telephone : gros plan inutile, calcul economise
 TUNED_FILES = [ROOT / f"models/{d}/mvit_actions.pt" for d in ("gpu2", "gpu")]
 
 ACTIONS = {"manger": "manger", "boire": "boire", "telephoner": "téléphoner",
@@ -488,6 +488,12 @@ def phone_moments(p, threshold=PHONE_THRESHOLD):
     return on
 
 
+def name_rows(ps, classes, strict=False, phone=PHONE_THRESHOLD):
+    """[(action, confiance)] des extraits d'une personne, a partir de leurs probabilites lissees."""
+    on = [None] * len(ps) if strict else phone_moments(merge_phone(ps, classes)[0][:, -1], phone)
+    return [name_action(p, classes, strict, phone, o) for p, o in zip(ps, on)]
+
+
 def smooth(probs):
     """Moyenne avec les extraits voisins de la meme personne : evite les etiquettes qui clignotent."""
     p = np.asarray(probs)
@@ -558,19 +564,19 @@ def analyse(path, model, progress=None, strict=False):
     rows_of = {}
     for old, new in tracker.finish(f + 1).items():
         rows_of.setdefault(new, []).extend(found.get(old, []))
-    classes, tracks = model.head_camera[2], {}
+    classes, tracks, probs = model.head_camera[2], {}, {}
     for tid, rows in sorted(rows_of.items()):
         if not rows:
             continue
         rows.sort(key=lambda r: r[0])
         ps, out = smooth([r[2] for r in rows]), []
         mids = [(a + b) / 2 for a, b, _ in rows]
-        on = [None] * len(rows) if strict else phone_moments(merge_phone(ps, classes)[0][:, -1], model.phone_threshold)
-        for i, ((a, b, _), p) in enumerate(zip(rows, ps)):
+        probs[tid], names = ps, name_rows(ps, classes, strict, model.phone_threshold)
+        for i, (a, b, _) in enumerate(rows):
             # chaque extrait compte jusqu'a mi-chemin du suivant de la meme personne
             lo = a if i == 0 else (mids[i - 1] + mids[i]) / 2
             hi = b if i + 1 == len(rows) else (mids[i] + mids[i + 1]) / 2
-            out.append((lo, hi, *name_action(p, classes, strict, model.phone_threshold, on[i])))
+            out.append((lo, hi, *names[i]))
         tracks[tid] = out
     return {"pistes": tracks, "suivi": tracker, "duree": (f + 1) / CLIP_FPS,
-            "taille": img.shape[:2]}
+            "taille": img.shape[:2], "probas": probs}

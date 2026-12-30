@@ -82,6 +82,7 @@ def main(cmd, job=""):
         return kaggle("kernels", "delete", ref, "--yes")
     if cmd == "recuperer":
         out.mkdir(parents=True, exist_ok=True)
+        (out / report).unlink(missing_ok=True)          # sinon un ancien resultat serait affiche si l'envoi echoue
         code = kaggle("kernels", "output", ref, "-p", str(out), "-o")
         r = out / report
         print("\n" + r.read_text() if r.exists() else "\nPas encore de resultats : verifiez avec « etat ».")

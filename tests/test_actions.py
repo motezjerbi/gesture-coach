@@ -348,3 +348,6 @@ def test_mesure_sur_videos_entieres():
     assert vrai == {1: ["autre", "telephoner", "telephoner", "autre"]}
     c = M.counts([(vrai[1], ["autre", "telephone", "autre", "ecran_telephone"])])
     assert (c["tel"], c["tel_n"], c["faux"], c["faux_n"], c["vus"], c["alertes_n"]) == (1, 2, 1, 2, 1, 0)
+    c = M.counts([(["autre"], ["telephone"])] * 3)
+    assert c["alertes"] == c["alertes_n"] == 3                 # des personnes, pas des videos
+    assert c["alertes"] + M.totals([c, c])["alertes"] == 9

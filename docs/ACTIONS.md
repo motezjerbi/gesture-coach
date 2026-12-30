@@ -208,6 +208,13 @@ l'application, avant de l'activer :
 python scripts/kaggle_gpu.py envoyer mesure      # puis etat mesure, et recuperer mesure
 ```
 
+Première mesure (45 vidéos de test, seuil 0,50 pour les deux modèles) : moments au téléphone 61 → 72 % (+5 à +18), mais
+moments pris à tort pour du téléphone 12 → 16 % (+1 à +6). Lecture inchangée (55 sur 91). **Non activé** : le premier
+modèle seul, avec un seuil plus bas, trouverait déjà environ 68 % au même niveau de fausses alertes (calcul refait à part).
+Les lignes « personnes » de cette mesure étaient fausses (elles comptaient des vidéos) ; corrigé.
+Deuxième mesure : le seuil est choisi sur le réglage pour ne pas dépasser les fausses alertes actuelles, puis vérifié sur
+le test. Le gros plan n'est plus calculé qu'à partir de 0,10 de doute (40 % des extraits), sans perte sur les extraits.
+
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.
 - Les fausses alertes sont comptées par extrait de 2 s : sur une caméra qui tourne en continu, elles s'accumulent.

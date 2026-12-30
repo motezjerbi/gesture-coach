@@ -19,6 +19,8 @@ JOBS = ROOT / "assets/mesure_videos.json.gz"
 SECONDS = 16.1
 PHONES = ("telephoner", "ecran_telephone", A.PHONE)
 VERSIONS = ("premier", "les deux")
+NOW = 0.60               # seuil du telephone dans l'application actuelle
+GRID = [round(0.40 + 0.05 * k, 2) for k in range(11)]
 
 
 def fetch(j, path):
@@ -86,11 +88,13 @@ def counts(rows):
         t, d = np.array(t), np.array(d)
         ph, rd, no = np.isin(t, PHONES), t == "lire", np.isin(t, [A.OTHER, "lire"])
         said = np.isin(d, PHONES)
-        c.update({"tel": (said & ph).sum(), "tel_n": ph.sum(), "faux": (said & no).sum(), "faux_n": no.sum(),
-                  "lire": ((d == "lire") & rd).sum(), "lire_n": rd.sum(),
-                  "fl": ((d == "lire") & (t == A.OTHER)).sum(), "fl_n": (t == A.OTHER).sum(),
-                  "vus": (said & ph).any(), "vus_n": ph.any(),
-                  "alertes": no.all() and said.any(), "alertes_n": no.all()})
+        # int : avec des booleens de numpy, True + True vaut True et non 2
+        c.update({k: int(v) for k, v in {
+            "tel": (said & ph).sum(), "tel_n": ph.sum(), "faux": (said & no).sum(), "faux_n": no.sum(),
+            "lire": ((d == "lire") & rd).sum(), "lire_n": rd.sum(),
+            "fl": ((d == "lire") & (t == A.OTHER)).sum(), "fl_n": (t == A.OTHER).sum(),
+            "vus": (said & ph).any(), "vus_n": ph.any(),
+            "alertes": no.all() and said.any(), "alertes_n": no.all()}.items()})
     return c
 
 
@@ -116,6 +120,28 @@ def table(C, say, title, draws=3000):
             lo, hi = np.nanpercentile(100 * (d[1][:, 0] / d[1][:, 1] - d[0][:, 0] / d[0][:, 1]), [2.5, 97.5])
         a, b = (f"{rate[m][0]:.0f}/{rate[m][1]:.0f} = {100 * rate[m][0] / rate[m][1]:.0f} %" for m in VERSIONS)
         say(f"  {name:40s} {a:>17s}  ->  {b:>17s}   ecart {lo:+.0f} a {hi:+.0f}")
+
+
+def totals(L):
+    return sum(L, collections.Counter())
+
+
+def sweep(S, say):
+    """S : {partie: {version: {seuil: [compteurs par video]}}}. Compare a fausses alertes egales.
+
+    Regle fixee avant la mesure : le seuil des deux modeles est le plus bas qui, sur le REGLAGE, ne donne ni plus de
+    moments ni plus de personnes signales a tort que l'application actuelle. Le test ne sert qu'a verifier."""
+    for part in S:
+        say(f"\nSEUILS, {part} (telephone trouve | moments a tort | personnes a tort | lecture trouvee)")
+        for m in VERSIONS:
+            for s, L in S[part][m].items():
+                c = totals(L)
+                say(f"  {m:9s} {s:.2f}   {100 * c['tel'] / max(c['tel_n'], 1):5.1f} % | {100 * c['faux'] / max(c['faux_n'], 1):5.1f} % | "
+                    f"{c['alertes']:3d}/{c['alertes_n']} | {c['lire']}/{c['lire_n']}")
+    now = totals(S["reglage"][VERSIONS[0]][NOW])
+    ok = [s for s, L in S["reglage"][VERSIONS[1]].items()
+          if (c := totals(L))["faux"] <= now["faux"] and c["alertes"] <= now["alertes"]]
+    return min(ok) if ok else None
 
 
 def clips(path, say):
@@ -152,9 +178,9 @@ def main(first, close, preds, work, out, limit=None):
     model = A.ActionModel(tuned=first, close=close)
     print("calcul sur", model.device, flush=True)
     full = model.close, model.phone_threshold
-    alone = (None, A.torch.load(first, map_location="cpu", weights_only=True)["seuil_telephone"])
-    C = {p: {m: [] for m in VERSIONS} for p in ("reglage", "test")}
-    spent, keep, t0 = collections.Counter(), [], time.time()
+    alone = None, NOW
+    S = {p: {m: {s: [] for s in GRID} for m in VERSIONS} for p in ("reglage", "test")}
+    classes, keep, t0 = model.head_camera[2], [], time.time()
     with ThreadPoolExecutor(4) as ex:
         paths = ex.map(lambda x: fetch(x[1], work / f"{x[0]}.mp4"), enumerate(jobs))
         for i, (j, path) in enumerate(zip(jobs, paths)):
@@ -164,20 +190,23 @@ def main(first, close, preds, work, out, limit=None):
             same = Same(model)
             for m, (net, seuil) in zip(VERSIONS, (alone, full)):
                 model.close, model.phone_threshold, same.k = net, seuil, 0
-                t = time.time()
                 r = A.analyse(path, same)
-                spent[m] += time.time() - t
                 if m == VERSIONS[0]:
                     real = truth(j, r)
-                got = {p: [x[2] for x in v] for p, v in r["pistes"].items()}
-                C[j["part"]][m].append(counts([(real[p], got[p]) for p in got]))
-                keep.append(dict(video=i, version=m, vrai=real, annonce=got))
+                for s in GRID:
+                    S[j["part"]][m][s].append(counts([(real[p], [x[0] for x in A.name_rows(ps, classes, phone=s)])
+                                                      for p, ps in r["probas"].items()]))
+                keep.append(dict(video=i, version=m, vrai=real, probas={p: ps.round(3).tolist() for p, ps in r["probas"].items()}))
             path.unlink()
             print(f"video {i + 1}/{len(jobs)}, {len(r['pistes'])} personnes, {(time.time() - t0) / 60:.0f} min", flush=True)
     (out / "mesure.json").write_text(json.dumps(keep))
-    say("\nVIDEOS ENTIERES : premier modele seul  ->  les deux modeles")
-    for p, title in (("reglage", "REGLAGE"), ("test", "TEST")):
-        table(C[p], say, title)
+    best = sweep(S, say)
+    if best is None:
+        say("\nVERDICT : aucun seuil des deux modeles ne tient les fausses alertes actuelles sur le reglage.")
+    else:
+        say(f"\nVIDEOS ENTIERES : application actuelle  ->  les deux modeles, seuil {best:.2f} choisi sur le reglage")
+        for p in S:
+            table({VERSIONS[0]: S[p][VERSIONS[0]][NOW], VERSIONS[1]: S[p][VERSIONS[1]][best]}, say, p.upper())
     say("\nfini")
 
 
