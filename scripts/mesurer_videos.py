@@ -1,4 +1,5 @@
-"""Mesure l'application sur 71 videos entieres de 16 s, avec et sans le deuxieme modele (gros plan).
+"""Mesure l'application sur 71 videos entieres de 16 s : modele actuel contre deux modeles (gros plan),
+ou contre un nouveau modele qui le remplacerait (--nouveau).
 
     python scripts/mesurer_videos.py --entree /kaggle/input --sortie /kaggle/working
 
@@ -18,7 +19,7 @@ from scripts import train_camera as TC, train_gpu as G
 JOBS = ROOT / "assets/mesure_videos.json.gz"
 SECONDS = 16.1
 PHONES = ("telephoner", "ecran_telephone", A.PHONE)
-VERSIONS = ("premier", "les deux")
+VERSIONS = ("actuel", "nouveau")
 NOW = 0.60               # seuil du telephone dans l'application actuelle
 GRID = [round(0.40 + 0.05 * k, 2) for k in range(11)]
 
@@ -42,8 +43,8 @@ def fetch(j, path):
 class Same:
     """Le modele, avec les personnes trouvees gardees en memoire : les deux versions voient les memes."""
 
-    def __init__(self, model):
-        self.model, self.seen, self.k = model, [], 0
+    def __init__(self, model, seen):
+        self.model, self.seen, self.k = model, seen, 0
 
     def __getattr__(self, name):
         return getattr(self.model, name)
@@ -166,7 +167,7 @@ def clips(path, say):
                 f"{100 * res['lire'][0]:.0f} % | {100 * alert:.0f} % | {close}")
 
 
-def main(first, close, preds, work, out, limit=None):
+def main(first, close, preds, work, out, limit=None, new=None):
     log = open(out / "mesure.txt", "w")
 
     def say(*a):
@@ -176,9 +177,10 @@ def main(first, close, preds, work, out, limit=None):
         clips(preds, say)
     jobs = json.loads(gzip.decompress(JOBS.read_bytes()))[:limit]
     model = A.ActionModel(tuned=first, close=close)
+    other = A.ActionModel(tuned=new) if new else model
+    print("cadrage :", model.view, "->", other.view)
     print("calcul sur", model.device, flush=True)
-    full = model.close, model.phone_threshold
-    alone = None, NOW
+    setups = (model, None, NOW), (other, other.close, other.phone_threshold)
     S = {p: {m: {s: [] for s in GRID} for m in VERSIONS} for p in ("reglage", "test")}
     classes, keep, t0 = model.head_camera[2], [], time.time()
     with ThreadPoolExecutor(4) as ex:
@@ -187,9 +189,10 @@ def main(first, close, preds, work, out, limit=None):
             if path is None:
                 say("video illisible :", j["video"])
                 continue
-            same = Same(model)
-            for m, (net, seuil) in zip(VERSIONS, (alone, full)):
-                model.close, model.phone_threshold, same.k = net, seuil, 0
+            seen = []
+            for m, (net, extra, seuil) in zip(VERSIONS, setups):
+                net.close, net.phone_threshold = extra, seuil
+                same = Same(net, seen)
                 r = A.analyse(path, same)
                 if m == VERSIONS[0]:
                     real = truth(j, r)
@@ -202,9 +205,9 @@ def main(first, close, preds, work, out, limit=None):
     (out / "mesure.json").write_text(json.dumps(keep))
     best = sweep(S, say)
     if best is None:
-        say("\nVERDICT : aucun seuil des deux modeles ne tient les fausses alertes actuelles sur le reglage.")
+        say("\nVERDICT : aucun seuil de la nouvelle version ne tient les fausses alertes actuelles sur le reglage.")
     else:
-        say(f"\nVIDEOS ENTIERES : application actuelle  ->  les deux modeles, seuil {best:.2f} choisi sur le reglage")
+        say(f"\nVIDEOS ENTIERES : application actuelle  ->  nouvelle version, seuil {best:.2f} choisi sur le reglage")
         for p in S:
             table({VERSIONS[0]: S[p][VERSIONS[0]][NOW], VERSIONS[1]: S[p][VERSIONS[1]][best]}, say, p.upper())
     say("\nfini")
@@ -213,15 +216,18 @@ def main(first, close, preds, work, out, limit=None):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--entree", type=pathlib.Path, default=ROOT / "models", help="dossier ou chercher les deux modeles")
+    ap.add_argument("--nouveau", type=pathlib.Path, help="modele qui remplacerait l'actuel (mvit_actions.pt)")
     ap.add_argument("--sortie", type=pathlib.Path, default=ROOT / "outputs")
     ap.add_argument("--travail", type=pathlib.Path, default=pathlib.Path("/tmp/mesure"))
     ap.add_argument("--videos", type=int, help="seulement les premieres videos")
     a = ap.parse_args()
     close = next(iter(sorted(a.entree.rglob("mvit_gros_plan.pt"))), None)
     first = next((f for f in sorted(a.entree.rglob("mvit_actions.pt"), reverse=True)), None)
-    if not (first and close):
+    if a.nouveau:
+        close = None
+    if not (first and (close or a.nouveau)):
         sys.exit(f"ARRET : modeles introuvables dans {a.entree} (premier : {first}, gros plan : {close}).")
-    print("modeles :", first, "|", close, flush=True)
+    print("modeles :", first, "|", a.nouveau or close, flush=True)
     a.travail.mkdir(parents=True, exist_ok=True), a.sortie.mkdir(parents=True, exist_ok=True)
-    preds = close.with_name("predictions.npz")
-    main(first, close, preds if preds.exists() else None, a.travail, a.sortie, a.videos)
+    preds = close and close.with_name("predictions.npz")
+    main(first, close, preds if preds and preds.exists() else None, a.travail, a.sortie, a.videos, a.nouveau)

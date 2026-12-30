@@ -8,7 +8,7 @@ MViT v2 (deja entraine sur Kinetics-400) n'est pas modifie : on apprend une seul
 Les videos que MViT a vues pendant son propre entrainement sont exclues, en apprentissage comme en test.
 Reglages (regularisation, seuil d'incertitude) choisis par validation croisee sur l'apprentissage seul.
 """
-import argparse, csv, io, os, pathlib, sys, tarfile, urllib.parse, urllib.request
+import argparse, csv, http.client, io, os, pathlib, sys, tarfile, urllib.parse, urllib.request, zlib
 from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -31,6 +31,25 @@ SOURCES = {
                "jaywalking", "adjusting glasses", "blowing nose", "combing hair", "sneezing", "cooking egg",
                "arguing", "sleeping", "hugging (not baby)", "pushing cart", "playing saxophone",
                "tasting food"], 9, 4),
+}
+# Entrainement complet (train_gpu.py --plus) : bien plus d'exemples, y compris des videos que MViT a deja vues, ce qui est
+# sans danger en apprentissage. « autre » : surtout des gestes qui ressemblent (main au visage, petit objet en main).
+MORE = {
+    "manger": (["eating burger", "eating cake", "eating chips", "eating spaghetti", "eating hotdog", "eating doughnuts",
+                "eating ice cream", "eating watermelon", "eating carrots"], 110),
+    "boire": (["sipping cup", "drinking shots", "tasting beer", "tasting wine"], 300),
+    "telephoner": (["talking on cell phone"], 900),
+    "ecran_telephone": (["texting", "looking at phone"], 600),
+    "fumer": (["smoking", "smoking pipe"], 450),
+    "lire": (["reading book", "reading newspaper"], 600),
+    "brosser_dents": (["brushing teeth"], 600),
+    "autre": (["whistling", "playing harmonica", "playing flute", "chewing gum", "putting on lipstick", "blowing nose",
+               "adjusting glasses", "trimming or shaving beard", "scrubbing face", "brushing hair", "combing hair",
+               "fixing hair", "using remote controller (not gaming)", "shuffling cards", "writing", "drawing",
+               "counting money", "opening bottle (not wine)", "making tea", "yawning", "laughing", "sneezing",
+               "answering questions", "staring", "arguing", "waving hand", "clapping", "shaking hands", "sleeping",
+               "knitting", "folding clothes", "washing dishes", "mopping floor", "jaywalking", "pushing cart",
+               "pushing wheelchair", "threading needle", "beatboxing", "crying", "hugging (not baby)"], 45),
 }
 LOW_TEST = 60          # hauteur (pixels) d'une personne « vue de loin » au test
 LOW_TRAIN = (45, 130)  # a l'apprentissage, hauteur tiree au hasard
@@ -55,14 +74,19 @@ def fetch(action, name, split, n, seen, out):
                 k += 1
                 if k >= n:
                     break
-    except OSError as e:
+    except (OSError, tarfile.TarError, EOFError, zlib.error, http.client.HTTPException) as e:
         return f"{split} {name} : {k} videos, interrompu ({e})"
     return f"{split} {name} : {k} videos"
 
 
-def download(out):
+def seen_by_mvit():
+    """Videos de l'entrainement d'origine de MViT (Kinetics-400)."""
     raw = urllib.request.urlopen(BASE + "400/annotations/train.csv", timeout=120).read().decode()
-    seen = {r["youtube_id"] for r in csv.DictReader(io.StringIO(raw))}
+    return {r["youtube_id"] for r in csv.DictReader(io.StringIO(raw))}
+
+
+def download(out):
+    seen = seen_by_mvit()
     jobs = [(a, c, s, n, seen, out) for a, (cs, nt, nv) in SOURCES.items() for c in cs
             for s, n in (("train", nt), ("val", nv))]
     with ThreadPoolExecutor(12) as ex:
@@ -70,14 +94,31 @@ def download(out):
             print(line, flush=True)
 
 
+def download_more(out):
+    """Videos de MORE, dans out/train, et des tasses jamais vues (« sipping cup », validation) dans out/val."""
+    jobs = [(a, c, "train", n, set(), out) for a, (cs, n) in MORE.items() for c in cs]
+    jobs.append(("boire", "sipping cup", "val", 40, seen_by_mvit(), out))
+    with ThreadPoolExecutor(12) as ex:
+        for line in ex.map(lambda j: fetch(*j), jobs):
+            print(line, flush=True)
+
+
 def middle_clip(path, model):
-    """(images, boite) de l'extrait central, sur la plus grande personne (sinon image entiere)."""
+    """(images, boite, trouvee) de l'extrait central, sur la plus grande personne (sinon image entiere)."""
+    fr = middle_frames(path)
+    return largest_person(fr, model) if fr else None
+
+
+def middle_frames(path):
     fr = [f for _, f in A.iter_frames(path)]
     if not fr:
         return None
     a = max(0, (len(fr) - A.CLIP_LEN) // 2)
     fr = fr[a:a + A.CLIP_LEN]
-    fr += [fr[-1]] * (A.CLIP_LEN - len(fr))
+    return fr + [fr[-1]] * (A.CLIP_LEN - len(fr))
+
+
+def largest_person(fr, model):
     tr = A.Tracker()
     for k in range(0, A.CLIP_LEN, A.DET_EVERY):
         tr.update(k, model.people(fr[k]))

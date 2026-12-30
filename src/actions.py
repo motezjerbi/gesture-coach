@@ -306,6 +306,9 @@ def close_up(box):
     return np.array([mid - side / 2, y1, mid + side / 2, y1 + side])
 
 
+VIEWS = {"corps": lambda box: box, "haut": upper, "gros_plan": close_up}      # cadrages possibles d'un modele
+
+
 def crop_clip(frames, box, low_height=None):
     """(CLIP_LEN, 224, 224, 3) uint8 centre sur la personne, bandes noires si le carre deborde.
     low_height : simule une personne vue de loin, haute de low_height pixels."""
@@ -342,7 +345,7 @@ class ActionModel:
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.net = mvit_v2_s(weights=VW.DEFAULT, progress=False)
         self.net.head = torch.nn.Identity()
-        self.phone_threshold = PHONE_THRESHOLD
+        self.phone_threshold, self.view = PHONE_THRESHOLD, "haut"
         tuned = tuned or next((f for f in TUNED_FILES if f.exists()), None)
         self.tuned = head is not None and tuned is not None
         last = self.load_tuned(tuned) if self.tuned else None
@@ -385,6 +388,7 @@ class ActionModel:
         """Charge le MViT reentraine et son seuil du telephone ; renvoie sa derniere couche (W, b, classes)."""
         z = torch.load(path, map_location="cpu", weights_only=True)
         self.phone_threshold = z.get("seuil_telephone", PHONE_THRESHOLD)
+        self.view = z.get("cadrage", "haut")
         state = dict(z["etat"])
         W, b = (state.pop(f"head.1.{k}").float().numpy() for k in ("weight", "bias"))
         self.net.load_state_dict(state)
@@ -532,7 +536,7 @@ def analyse(path, model, progress=None, strict=False):
             if len(bs) >= CLIP_LEN // 2:
                 bs = np.array(bs)
                 box = np.r_[bs[:, :2].min(0), bs[:, 2:].max(0)]
-                todo.append((np.median(bs[:, 3] - bs[:, 1]), t.id, upper(box) if model.tuned else box, close_up(box)))
+                todo.append((np.median(bs[:, 3] - bs[:, 1]), t.id, VIEWS[getattr(model, "view", "haut")](box) if model.tuned else box, close_up(box)))
         # d'abord les personnes jugees il y a le plus longtemps (ou jamais), puis les plus grandes
         todo = sorted(todo, key=lambda r: (last.get(r[1], -1), -r[0]))[:max(BUDGET, -(-len(todo) // 2))]
         last.update((r[1], end) for r in todo)

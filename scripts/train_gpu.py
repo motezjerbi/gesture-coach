@@ -10,7 +10,7 @@ Ecrit mvit_actions.pt (~70 Mo) et resultats.txt.
 Avec --gros-plan : entraine un deuxieme modele qui ne voit que le visage et les mains, puis le mesure seul et reuni
 avec le premier (--premier : dossier ou chercher son mvit_actions.pt). Ecrit mvit_gros_plan.pt.
 """
-import argparse, collections, json, os, pathlib, shutil, subprocess, sys, tarfile, time
+import argparse, collections, json, os, pathlib, shutil, subprocess, sys, tarfile, time, zlib
 from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -123,7 +123,7 @@ class Journal:
         self.lots, self.new = self.lots + 1, {}
 
 
-def prepare(work, plan=PLAN, save=None, side=2 * SIDE):
+def prepare(work, plan=PLAN, save=None, side=2 * SIDE, more=False):
     """Remplit work/clips et work/index.json. Reprend la ou il s'etait arrete."""
     clips, meva, close = work / "clips", work / "meva", work / "pres"
     clips.mkdir(parents=True, exist_ok=True)
@@ -196,14 +196,62 @@ def prepare(work, plan=PLAN, save=None, side=2 * SIDE):
             rows.append(dict(f=p.name, label=label, cam="-", slot="-", kind="pres_" + split,
                              part="test" if split == "val" else "appr"))
         log.add(key, rows)
+    if more:
+        prepare_more(work, log, det, side, val, {q.stem.split("__", 1)[1][:11] for q in (close / "train").glob("*/*.mp4")})
     log.flush() if save else None
     (work / "index.json").write_text(json.dumps(log.rows))
     for k in plan:
         print(k, collections.Counter((r["kind"], r["label"]) for r in log.rows if r["part"] == k), flush=True)
 
 
+def held_out(vid):
+    """Une video de pres sur douze sert au reglage, toujours la meme."""
+    return zlib.crc32(vid.encode()) % 12 == 0
+
+
+def prepare_more(work, log, det, side, test, already):
+    """Ajoute les videos de TA.MORE : apprentissage, plus un reglage de pres et un petit test de tasses."""
+    root, clips, t0 = work / "pres_plus", work / "clips", time.time()
+    TA.download_more(root)
+    seen, cups = TA.seen_by_mvit(), {q.stem.split("__", 1)[1][:11] for q in (root / "val").glob("*/*.mp4")}
+    todo = []
+    for q in sorted(root.glob("*/*/*.mp4")):
+        vid, label = q.stem.split("__", 1)[1][:11], q.parts[-2]
+        if q.parts[-3] == "val":
+            todo.append((q, label, "tasse_val", "test"))
+        elif vid in test or vid in already or vid in cups:
+            continue                                       # jamais une video de test, et pas deux fois la meme
+        elif held_out(vid):
+            if vid not in seen:
+                todo.append((q, label, "pres_reglage", "reglage"))
+        else:
+            todo.append((q, label, "pres_plus", "appr"))
+    with ThreadPoolExecutor(4) as ex:
+        for a in range(0, len(todo), 16):
+            if a % 480 == 0:
+                print(f"pres, en plus {a}/{len(todo)} ({time.time() - t0:.0f} s)", flush=True)
+            lot = todo[a:a + 16]
+            for (q, label, kind, p), fr in zip(lot, ex.map(lambda x: safe_frames(x[0]), lot)):
+                name = f"q_{q.parts[-3]}_{label}_{q.stem}.npz"
+                rows = []
+                if fr:
+                    fr, box, found = TA.largest_person(fr, det)
+                    if found:
+                        store(clips / name, fr, box, side)
+                        rows.append(dict(f=name, label=label, cam="-", slot="-", kind=kind, part=p))
+                log.add(f"q{q.parts[-3]}/{label}/{q.stem}", rows)
+                q.unlink()
+
+
+def safe_frames(path):
+    try:
+        return TA.middle_frames(path)
+    except Exception:                                      # une video abimee ne doit pas tout arreter
+        return None
+
+
 # ---------------- donnees ----------------
-VIEWS = {"corps": lambda b: b, "haut": A.upper, "gros_plan": A.close_up}
+VIEWS = A.VIEWS
 
 
 def zoom(box, k):
@@ -220,7 +268,7 @@ def together(P, Q):
 
 class Clips(torch.utils.data.Dataset):
     def __init__(self, root, rows, view=None):
-        self.root, self.rows, self.view = root, rows, view      # view None ou « +gros_plan » : augmentation
+        self.root, self.rows, self.view = root, rows, view      # view None ou « +... » : augmentation
 
     def __len__(self):
         return len(self.rows)
@@ -228,12 +276,12 @@ class Clips(torch.utils.data.Dataset):
     def __getitem__(self, i):
         r = self.rows[i]
         fr, box = load(self.root / r["f"])
-        if self.view in (None, "+gros_plan"):
+        if self.view in (None, "+gros_plan", "+varie"):
             g = np.random.default_rng(torch.randint(2 ** 31, (1,)).item())
-            if self.view and g.random() < 0.85:
+            if g.random() < {"+gros_plan": 0.85, "+varie": 0.3}.get(self.view, 0):
                 box = A.close_up(box)
                 box = zoom(box, g.uniform(0.8, 1.3))
-            elif g.random() < 0.5 or self.view:
+            elif g.random() < 0.5 or self.view == "+gros_plan":
                 box = A.upper(box)
                 box[3] += (box[3] - box[1]) * g.uniform(-0.2, 0.2)      # plus ou moins de buste
             w, h = box[2] - box[0], box[3] - box[1]
@@ -279,7 +327,15 @@ def score(P, rows, say, title):
     cam, pas = np.isin(kind, ["camera", "passant"]), kind == "passant"
     say(f"\n{title}")
     if (~cam).any():
-        say(f"  de pres : {100 * (P[~cam].argmax(1) == y[~cam]).mean():.1f} % justes ({(~cam).sum()} videos)")
+        for name, k in (("de pres", np.isin(kind, ["pres_val", "pres_reglage"])), ("boire dans une tasse", kind == "tasse_val")):
+            if k.any():
+                say(f"  {name} : {100 * (P[k].argmax(1) == y[k]).mean():.1f} % justes ({k.sum()} videos)")
+        for c in CLASSES:
+            k = (kind == "pres_val") & (y == CLASSES.index(c))
+            if k.any():
+                d = (P[kind == "pres_val"].argmax(1) == CLASSES.index(c)).sum()
+                say(f"    {A.NAMES[c]:24s} trouve {100 * (P[k].argmax(1) == y[k]).mean():.0f} % | juste "
+                    f"{100 * (P[k].argmax(1) == y[k]).sum() / max(d, 1):.0f} %")
     t, s, l, o = (CLASSES.index(c) for c in ("telephoner", "ecran_telephone", "lire", A.OTHER))
     phone, ph = P[:, t] + P[:, s], cam & np.isin(y, [t, s])
     if not (pas.any() and ph.any()):
@@ -315,7 +371,11 @@ def rates(P, rows, seuil):
 
 def choose(views, rows, low=0.30):
     """Cadrage et seuil du telephone, sur le reglage seulement : le plus de telephones trouves pour FALSE_ALARMS."""
-    best = None
+    near, best = np.array([r["kind"] == "pres_reglage" for r in rows]), None
+    if near.any():                       # un cadrage nettement moins bon de pres est ecarte
+        y = np.array([CLASSES.index(r["label"]) for r in rows])[near]
+        ok = {v: (P[near].argmax(1) == y).mean() for v, P in views.items()}
+        views = {v: P for v, P in views.items() if ok[v] >= max(ok.values()) - 0.02}
     for view, P in views.items():
         for t in np.arange(low, 0.96, 0.05).round(2):
             res, fa, _ = rates(P, rows, t)
@@ -332,7 +392,7 @@ def mix(x, y, rng):
 
 
 def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False, keep_every=1,
-          close=False, first=None):
+          close=False, first=None, more=False):
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     workers = min(4, os.cpu_count() or 1) if dev == "cuda" else 0
     rows, root, t0 = json.loads((work / "index.json").read_text()), work / "clips", time.time()
@@ -385,7 +445,7 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
     for e in range(e0, epochs):
         par.train()
         sampler = torch.utils.data.WeightedRandomSampler(w, per_epoch, generator=torch.Generator().manual_seed(e))
-        dl = torch.utils.data.DataLoader(Clips(root, tr, "+gros_plan" if close else None), batch, sampler=sampler, num_workers=workers, drop_last=True)
+        dl = torch.utils.data.DataLoader(Clips(root, tr, "+gros_plan" if close else "+varie" if more else None), batch, sampler=sampler, num_workers=workers, drop_last=True)
         tot_l = n = 0
         for x, y in dl:
             opt.zero_grad(set_to_none=True)
@@ -414,13 +474,16 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
         measure_close(net, par, root, val, test, first, out, say, dev, batch, workers)
         ck.unlink(missing_ok=True)
         return say("\nfini :", out / "mvit_gros_plan.pt")
-    views = {v: predict(par, root, val, v, dev, batch, workers) for v in ("corps", "haut")}
+    crops = ("corps", "haut", "gros_plan") if more else ("corps", "haut")
+    views = {v: predict(par, root, val, v, dev, batch, workers) for v in crops}
     view, seuil = choose(views, val)
     say(f"\nCHOISI SUR LE REGLAGE : cadrage « {view} », seuil du telephone {seuil:.2f}")
     # modele ecrit avant la mesure : une panne pendant le test ne fait rien perdre
     torch.save({"etat": {k: v.half() if v.is_floating_point() else v for k, v in net.state_dict().items()},
                 "classes": CLASSES, "cadrage": view, "seuil_telephone": seuil}, out / "mvit_actions.pt")
-    final = {v: predict(par, root, test, v, dev, batch, workers) for v in ("corps", "haut")}
+    for v, P in views.items() if more else ():
+        score(P, val, say, f"REGLAGE, cadrage {v}")
+    final = {v: predict(par, root, test, v, dev, batch, workers) for v in crops}
     for name, P, rs in (("reglage", views[view], val), ("TEST", final[view], test)):
         res, fa, alert = rates(P, rs, seuil)
         say(f"{name} aux seuils choisis : " + ", ".join(f"{A.NAMES[c]} trouve {100 * a:.0f} % / juste {100 * b:.0f} %"
@@ -490,6 +553,7 @@ if __name__ == "__main__":
     ap.add_argument("--preparer", action="store_true", help="prepare les extraits sans entrainer (carte graphique inutile)")
     ap.add_argument("--garder-tous-les", type=int, default=1, help="passages entre deux points de reprise")
     ap.add_argument("--gros-plan", action="store_true", help="deuxieme modele : visage et mains seulement")
+    ap.add_argument("--plus", action="store_true", help="bien plus de videos de pres, et trois cadrages")
     ap.add_argument("--premier", type=pathlib.Path, help="dossier ou chercher mvit_actions.pt, le premier modele")
     a = ap.parse_args()
     if a.exiger_gpu:
@@ -500,8 +564,8 @@ if __name__ == "__main__":
         print("carte graphique :", [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())], flush=True)
     a.travail.mkdir(parents=True, exist_ok=True), a.sortie.mkdir(parents=True, exist_ok=True)
     if not (a.travail / "index.json").exists():
-        prepare(a.travail, LIGHT if a.allege else PLAN, a.sauvegarde, 384 if a.allege else 768 if a.gros_plan else 2 * SIDE)
+        prepare(a.travail, LIGHT if a.allege else PLAN, a.sauvegarde, 384 if a.allege else 768 if a.gros_plan or a.plus else 2 * SIDE, a.plus)
     if a.preparer:
         sys.exit(print("Extraits prets : il reste l'entrainement, avec une carte graphique."))
     train(a.travail, a.sortie, a.passages, a.lot, a.par_passage, a.heures, keep_every=a.garder_tous_les,
-          close=a.gros_plan, first=next(iter(sorted(a.premier.rglob("mvit_actions.pt"))), None) if a.premier else None)
+          close=a.gros_plan, first=next(iter(sorted(a.premier.rglob("mvit_actions.pt"))), None) if a.premier else None, more=a.plus)

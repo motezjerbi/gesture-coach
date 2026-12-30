@@ -196,7 +196,7 @@ Téléphones trouvés à 5 % de fausses alertes, sur les extraits au téléphone
 Mais la lecture baisse aux seuils choisis (test : 68 → 55 %) et le calcul double : non activé dans l'application.
 D'où un deuxième modèle entraîné sur ce gros plan, avec la même séparation apprentissage / réglage / test :
 ```
-python scripts/kaggle_gpu.py envoyer      # puis etat, et recuperer : models/gros_plan/
+python scripts/kaggle_gpu.py envoyer gros-plan      # puis etat, et recuperer : models/gros_plan/
 ```
 Il est mesuré seul, puis réuni au premier (relu sur Kaggle dans le carnet `gesture-coach-actions-2`).
 Les commandes `kaggle_gpu.py` des sections précédentes concernaient le premier modèle.
@@ -246,6 +246,27 @@ Une alerte est juste si l'action annoncée est annotée pendant ce temps, pour c
 - Deux fois moins de fausses alertes, mais une personne au téléphone vue sur quatre passe en « à vérifier ».
 - Encore 4 alertes sur 10 sont fausses selon les annotations, qui oublient certains téléphones : à vérifier à l'œil.
 - Vidéos de 16 s seulement : le nombre de fausses alertes par heure de caméra n'est pas mesuré.
+
+### Où le modèle se trompe, et troisième entraînement (préparé le 30/12/2026)
+Les 150 extraits de réglage (sur 253) où le téléphone est manqué au seuil 0,60, classés à l'œil sur une image chacun :
+environ 72 où le geste ou le téléphone se voit (48 %), 29 douteux, 49 cachés ou de dos (33 %). Beaucoup viennent des mêmes
+personnes dans deux caméras (foule à contre-jour, couloir). Classement approximatif, fait par une seule personne (Claude).
+Sur 19 extraits « autre » notés 0,4 ou plus : 4 cadres sans personne au centre et 3 ou 4 vrais téléphones oubliés par
+les annotations.
+
+De près, les confusions sont réparties (le plus : « téléphoner » pris pour « manger », 6 sur 45). Le modèle n'a vu que
+878 vidéos de près, dont environ 200 de téléphone, et « boire » seulement avec de l'alcool.
+
+D'où `train_gpu.py --plus` : jusqu'à 8 790 vidéos de Kinetics-600 en plus (61 classes : tasses, pipe, et surtout des
+gestes qui ressemblent : maquillage, flûte, télécommande, cartes...), trois cadrages mélangés, un réglage de près
+(vidéos jamais vues) et 40 tasses de test. Les vidéos de test restent les mêmes et sont retirées de l'apprentissage.
+```
+python scripts/kaggle_gpu.py envoyer modele3      # puis etat modele3, et recuperer modele3
+```
+Le même calcul mesure ensuite ce modèle contre l'actuel sur les 71 vidéos entières. Il n'est pas activé d'office.
+
+Objectif : de près, 80 → 88 % ; caméras, téléphones trouvés 61 → 70 % des moments sans plus de fausses alertes.
+Hors d'atteinte : les téléphones cachés ou de dos, environ un cinquième des extraits de réglage. 100 % n'existe pas.
 
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.
