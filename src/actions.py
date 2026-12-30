@@ -358,7 +358,7 @@ class ActionModel:
             self.head = (*last, self.head[3])
             self.head_camera = (*last, CAMERA_THRESHOLD)
         self.close = None
-        if self.tuned and close:           # a l'essai : pas encore mesure sur videos entieres, donc pas actif d'office
+        if self.tuned and close:           # jamais d'office : gain non confirme sur videos entieres (docs/ACTIONS.md)
             self.load_close(close)
 
     def load_close(self, path):

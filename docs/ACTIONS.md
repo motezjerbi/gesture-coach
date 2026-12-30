@@ -190,7 +190,7 @@ Règle gardée (`phone_moments`) : une fois le seuil de 0,60 atteint, 0,30 suffi
 - Essayé sans gain net : chercher l'objet téléphone avec YOLOX-s sur le buste agrandi (test : 56 à 57 %, à fausses alertes
   égales ; presque rien pour les appels), corps entier et buste ensemble, deux états avec transitions (HMM).
 
-### Deuxième modèle, visage et mains en gros plan (entraîné le 30/12/2026, pas encore actif)
+### Deuxième modèle, visage et mains en gros plan (entraîné le 30/12/2026, non activé)
 Essai sans rien réapprendre : le modèle actuel regarde aussi un gros plan (`close_up`), et les deux avis sont réunis.
 Téléphones trouvés à 5 % de fausses alertes, sur les extraits au téléphone : réglage 42 → 49 %, test 56 → 64 %.
 Mais la lecture baisse aux seuils choisis (test : 68 → 55 %) et le calcul double : non activé dans l'application.
@@ -214,6 +214,20 @@ modèle seul, avec un seuil plus bas, trouverait déjà environ 68 % au même ni
 Les lignes « personnes » de cette mesure étaient fausses (elles comptaient des vidéos) ; corrigé.
 Deuxième mesure : le seuil est choisi sur le réglage pour ne pas dépasser les fausses alertes actuelles, puis vérifié sur
 le test. Le gros plan n'est plus calculé qu'à partir de 0,10 de doute (40 % des extraits), sans perte sur les extraits.
+
+**Verdict (30/12/2026) : non activé, gain non confirmé.** Seuil des deux modèles choisi sur le réglage : 0,60.
+
+| Test, 45 vidéos entières | Actuel | Les deux modèles | Écart (intervalle à 95 %) |
+|---|---|---|---|
+| Moments au téléphone trouvés | 61 % (210/342) | 65 % (223/342) | -1 à +11 points |
+| Autres moments pris pour du téléphone | 12 % | 12 % | -3 à +2 |
+| Personnes au téléphone vues | 46 sur 78 | 49 sur 78 | -2 à +11 |
+| Personnes signalées à tort | 31 sur 246 | 29 sur 246 | -3 à +2 |
+| Moments de lecture trouvés | 55 sur 91 | 56 sur 91 | 0 à +4 |
+
+Sur le réglage : 49 → 52 % (-5 à +14). Pour l'essayer quand même : `ActionModel(close=CLOSE_FILE)`.
+Seuil plus sévère du modèle actuel, 0,80 au lieu de 0,60 : personnes signalées à tort 14 → 9 sur 143 au réglage
+(31 → 14 sur 246 au test), mais téléphone trouvé 49 → 33 % (61 → 52 %). Non changé.
 
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.
