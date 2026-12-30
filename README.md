@@ -2,9 +2,12 @@
 
 Compare des gestes de la main (signe ASL bye) à un geste de référence, avec MediaPipe + DTW.
 
-## Tester le coach (le plus simple)
+## Montrer le projet
+`python scripts/creer_demo.py` crée une page autonome à ouvrir ou à envoyer : [docs/DEMO.md](docs/DEMO.md).
+
+## Lancer l'application (le plus simple)
 ```
-streamlit run app.py
+streamlit run accueil.py
 ```
 puis ouvrir http://localhost:8501 dans le navigateur. Guide pas à pas : [docs/INTERFACE.md](docs/INTERFACE.md).
 

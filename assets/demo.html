@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Démo Gesture Coach</title>
+<meta name="claude:search" content="Démonstration de Gesture Coach, un prototype d'analyse vidéo. On lance une vidéo, chaque personne est encadrée et ses actions (lire, utiliser son téléphone) s'affichent sur une frise cliquable et dans un journal illustré. La page donne aussi les résultats mesurés et les limites.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#f1f5f6);--soft:light-dark(#4c565b,#aab8be);--rule:light-dark(#c3ced3,#3a4a52);--pale:light-dark(#e3ecf0,#1b2830);--red:light-dark(#d3110a,#ff6a5f);--slate:light-dark(#2e6f8e,#6db4d6);--more:light-dark(#7a5a00,#d9b44a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.band>div{max-width:1180px;margin:auto}.pale{background:var(--pale)}
+header.band{padding-top:0;padding-bottom:20px}
+h1,h2,.big{font-family:"Source Serif 4",Charter,Georgia,serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,50px);padding-top:22px}h2{font-size:clamp(25px,2.8vw,34px);margin-bottom:18px}h3{margin:0 0 4px;font-size:17px}
+p{margin:0;max-width:68ch}.tab{display:inline-block;background:#d3110a;color:#fff;font-weight:600;padding:12px 14px 8px}
+header p{margin-top:12px;font-size:18px;color:var(--soft)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--rule);min-height:44px;padding:8px 16px;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.demo{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:28px;align-items:start}
+.film{position:relative;background:#000;overflow:hidden}.film video{display:block;width:100%}
+.box{position:absolute;border:2px solid #fff9;pointer-events:none}.box b{position:absolute;left:-2px;bottom:100%;background:#000a;color:#fff;font-size:13px;line-height:1.3;padding:2px 6px;white-space:nowrap}
+.box.right b{left:auto;right:-2px}.box.top b{bottom:auto;top:0}
+.box.tel{border:3px solid #d3110a}.box.tel b{background:#d3110a}.box.lire{border:3px solid #2e6f8e}.box.lire b{background:#2e6f8e}.box.autre{border:3px solid #7a5a00}.box.autre b{background:#7a5a00}
+.bar{display:flex;align-items:center;gap:14px;margin-top:10px}#go{background:var(--ink);color:var(--bg);min-width:110px}
+#pos{flex:1;accent-color:var(--red);height:44px}#clock{font-variant-numeric:tabular-nums}
+#credit{font-size:13px;color:var(--soft);margin-top:4px}
+.row{display:grid;white-space:nowrap;grid-template-columns:98px minmax(0,1fr);align-items:center;border-top:1px solid var(--rule);padding:7px 0}
+.line{position:relative;height:44px;background:var(--pale)}.line button{position:absolute;top:0;bottom:0;border:0;padding:0 6px;min-height:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;font-size:13px;border-right:1px solid var(--bg)}
+.line .tel{background:#d3110a;color:#fff}.line .lire{background:#2e6f8e;color:#fff}.line .autre{background:#7a5a00;color:#fff}.line .rien{color:var(--soft)}
+.line .doute{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--rule) 5px 6px)}
+.line i{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);pointer-events:none}
+#sum{font-size:20px;line-height:1.35;margin-bottom:16px}.hint{font-size:14px;color:var(--soft);margin-top:10px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}.three>div{border-top:2px solid var(--ink);padding-top:12px}
+.big{font-size:clamp(38px,5vw,60px)}.meter{height:12px;background:var(--bg);margin:10px 0}.meter span{display:block;height:100%;background:var(--slate)}
+.note{margin-top:22px}
+#log{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:24px}
+#log button{display:block;width:100%;border:0;padding:0;text-align:left}#log img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;object-position:50% 25%}
+#log b{display:block;margin-top:10px;font-size:18px}#log small{display:block;font-size:15px;color:var(--soft)}
+#log em{display:inline-block;font-style:normal;font-size:14px;font-weight:600;padding:3px 8px;margin-top:6px;background:var(--ink);color:var(--bg)}#log .brief em{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+@media(max-width:820px){.demo,.three{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header class="band"><div><span class="tab">Gesture Coach, prototype</span>
+<h1>Repérer qui lit et qui utilise son téléphone dans une vidéo</h1>
+<p>Chaque personne est suivie, et les actions qui durent sont notées dans un journal. Personne n'est identifié.</p></div></header>
+<main><section class="band" style="padding-top:0"><div>
+<nav id="tabs" aria-label="Choisir une vidéo"></nav>
+<div class="demo"><div><div class="film" id="film"><video id="vid" muted playsinline preload="auto"></video><div id="boxes"></div></div>
+<div class="bar"><button id="go">Lecture</button><input id="pos" type="range" min="0" step="0.05" value="0" aria-label="Position dans la vidéo"><span id="clock"></span></div>
+<p id="credit"></p></div>
+<div><p id="sum"></p><div id="lines"></div><p class="hint">Cliquez sur un moment pour le revoir. Hachures : le modèle hésite et préfère ne pas répondre.</p></div></div>
+</div></section>
+<section class="band" style="padding-top:0"><div><h2>Journal des actions repérées</h2><div id="log"></div>
+<p class="hint">Alerte : l'action est reconnue pendant 6 secondes ou plus. À vérifier : elle est plus courte. Cliquez sur une image pour revoir le moment.</p></div></section>
+<section class="band pale"><div><h2>Ce que le prototype réussit, et ce qu'il manque encore</h2>
+<div class="three">
+<div><div class="big">46 sur 78</div><div class="meter"><span style="width:59%"></span></div><p>personnes au téléphone repérées. Les autres sont manquées, parfois parce qu'elles sont de dos ou que le téléphone est caché.</p></div>
+<div><div class="big">55 sur 91</div><div class="meter"><span style="width:60%"></span></div><p>moments de lecture trouvés.</p></div>
+<div><div class="big">45 sur 76</div><div class="meter"><span style="width:59%"></span></div><p>alertes du journal étaient justes, et 31 étaient fausses. Un humain doit donc vérifier chaque alerte.</p></div>
+</div><p class="note">Mesuré en décembre 2026 avec le modèle réentraîné, sur des vidéos de caméras fixes réservées au test : 45 vidéos, dont 42 pour les alertes. Toutes durées confondues, 31 personnes sur 246 ont été signalées à tort comme étant au téléphone. <span id="model"></span></p></div></section>
+<section class="band"><div><h2>De la vidéo au journal</h2><div class="three">
+<div><h3>Trouver les personnes</h3><p>Un détecteur les repère, puis un suivi leur garde le même numéro pendant la vidéo.</p></div>
+<div><h3>Reconnaître l'action</h3><p>Un modèle regarde des extraits d'environ deux secondes de chaque personne.</p></div>
+<div><h3>Répondre ou s'abstenir</h3><p>Sous un seuil de confiance, le résultat est « incertain ».</p></div>
+</div></div></section>
+<section class="band pale"><div><h2>Avant un usage réel</h2><div class="three">
+<div><h3>Tester sur vos images</h3><p>Les résultats dépendent de l'angle, de la distance et de la lumière. Il faut les mesurer sur vos propres caméras.</p></div>
+<div><h3>Vérifier le cadre légal</h3><p>Filmer et analyser des personnes est encadré par le RGPD. L'usage prévu doit être validé avant tout essai.</p></div>
+<div><h3>Garder un humain dans la boucle</h3><p>L'outil aide à retrouver un moment dans une vidéo. Il ne doit pas décider seul.</p></div>
+</div></div></section></main>
+<script type="application/json" id="data">__DONNEES__</script>
+<script>{
+const $=i=>document.getElementById(i),D=JSON.parse($('data').textContent),V=$('vid'),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let S,url,heads=[];
+const sec=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+const seen=m=>m.type!=='rien'&&m.type!=='doute';
+const seek=t=>{V.currentTime=t;$('pos').value=t;draw(t)};
+function draw(t){
+  $('boxes').replaceChildren(...S.personnes.flatMap(p=>{
+    const f=t*S.ips,i=Math.floor(f),a=p.boites[i];if(!a)return[];
+    const n=p.boites[i+1]||a,b=a.map((v,k)=>Math.min(1,Math.max(0,v+(n[k]-v)*(f-i))));
+    const m=p.moments.find(m=>t>=m.de&&t<m.a),on=m&&seen(m);
+    const e=el('div','box '+(on?m.type:'')+(b[0]>.6?' right':'')+(b[1]<.08?' top':''));
+    e.style.cssText=`left:${b[0]*100}%;top:${b[1]*100}%;width:${(b[2]-b[0])*100}%;height:${(b[3]-b[1])*100}%`;
+    e.append(el('b','',on?p.id+' : '+m.nom:p.id));return[e]}));
+  heads.forEach(h=>h.style.left=Math.min(100,t/S.duree*100)+'%');
+  $('clock').textContent=sec(t)+' / '+sec(S.duree)}
+function show(i){
+  S=D.scenes[i];V.pause();if(url)URL.revokeObjectURL(url);
+  const [h,b]=S.video.split(','),raw=atob(b);
+  url=URL.createObjectURL(new Blob([Uint8Array.from(raw,c=>c.charCodeAt(0))],{type:h.slice(5).split(';')[0]}));
+  V.src=url;$('film').style.aspectRatio=S.forme.join('/');$('pos').max=S.duree;$('credit').textContent=S.credit;
+  [...$('tabs').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
+  const n=S.personnes.length,k=S.personnes.filter(p=>p.moments.some(seen)).length;
+  $('sum').textContent=!n?'Aucune personne assez visible dans cette vidéo.':`${n} personne${n>1?'s':''} suivie${n>1?'s':''}, dont ${k} avec une action reconnue.`;
+  heads=[];$('lines').replaceChildren(...S.personnes.map(p=>{
+    const r=el('div','row'),l=el('div','line'),h=el('i');
+    p.moments.forEach(m=>{const b=el('button',m.type,seen(m)?m.nom:'');b.title=`${sec(m.de)} à ${sec(m.a)} : ${m.nom}`;b.setAttribute('aria-label',`Personne ${p.id}, ${b.title}`);
+      b.style.left=m.de/S.duree*100+'%';b.style.width=(m.a-m.de)/S.duree*100+'%';b.onclick=()=>seek(m.de+.05);l.append(b)});
+    heads.push(h);l.append(h);r.append(el('span','','Personne '+p.id),l);return r}));
+  $('log').replaceChildren(...S.journal.map(a=>{const b=el('button',a.alerte?'':'brief');
+    if(a.image){const g=el('img');g.src=a.image;g.alt='Personne '+a.personne+' : '+a.nom;b.append(g)}
+    b.append(el('b','','Personne '+a.personne+' : '+a.nom),el('small','',`à ${a.heure}, pendant ${a.duree.toLocaleString('fr')} s`),el('em','',a.alerte?'Alerte':'À vérifier'));
+    b.onclick=()=>{V.pause();seek(a.sommet);$('film').scrollIntoView({block:'center'})};return b}));
+  if(!S.journal.length)$('log').append(el('p','','Aucune action connue repérée dans cette vidéo.'));
+  const first=S.personnes.flatMap(p=>p.moments).filter(seen).sort((a,b)=>a.de-b.de)[0];
+  const t0=first?(first.de+first.a)/2:0;V.onloadeddata=()=>{V.onloadeddata=null;seek(t0)};draw(t0)}
+function tick(){if(!V.paused){$('pos').value=V.currentTime;draw(V.currentTime);requestAnimationFrame(tick)}}
+D.scenes.forEach((s,i)=>{const b=el('button','',s.titre);b.onclick=()=>show(i);$('tabs').append(b)});
+V.onplay=()=>{$('go').textContent='Pause';tick()};V.onpause=()=>$('go').textContent='Lecture';
+$('go').onclick=()=>{if(V.paused){if(V.ended||V.currentTime>=S.duree-.1)V.currentTime=0;V.play()}else V.pause()};
+$('pos').oninput=e=>{V.pause();seek(+e.target.value)};
+if(!D.reentraine)$('model').textContent='Les résultats affichés plus haut viennent du modèle de base, moins entraîné : ils peuvent être différents.';
+show(0);
+}</script></body></html>
