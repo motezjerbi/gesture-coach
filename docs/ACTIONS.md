@@ -190,7 +190,7 @@ Règle gardée (`phone_moments`) : une fois le seuil de 0,60 atteint, 0,30 suffi
 - Essayé sans gain net : chercher l'objet téléphone avec YOLOX-s sur le buste agrandi (test : 56 à 57 %, à fausses alertes
   égales ; presque rien pour les appels), corps entier et buste ensemble, deux états avec transitions (HMM).
 
-### Deuxième modèle, visage et mains en gros plan (préparé le 29/12/2026, pas encore entraîné)
+### Deuxième modèle, visage et mains en gros plan (entraîné le 30/12/2026, pas encore actif)
 Essai sans rien réapprendre : le modèle actuel regarde aussi un gros plan (`close_up`), et les deux avis sont réunis.
 Téléphones trouvés à 5 % de fausses alertes, sur les extraits au téléphone : réglage 42 → 49 %, test 56 → 64 %.
 Mais la lecture baisse aux seuils choisis (test : 68 → 55 %) et le calcul double : non activé dans l'application.
@@ -200,6 +200,13 @@ python scripts/kaggle_gpu.py envoyer      # puis etat, et recuperer : models/gro
 ```
 Il est mesuré seul, puis réuni au premier (relu sur Kaggle dans le carnet `gesture-coach-actions-2`).
 Les commandes `kaggle_gpu.py` des sections précédentes concernaient le premier modèle.
+
+Résultat sur les 1 531 extraits de test : téléphone trouvé 57 → 63 %, fausses alertes 7 → 5 %, mais lecture 68 → 60 %.
+Le gros plan ne donnera donc son avis que sur le téléphone (`add_close`). Mesure sur 71 vidéos entières, avec le code de
+l'application, avant de l'activer :
+```
+python scripts/kaggle_gpu.py envoyer mesure      # puis etat mesure, et recuperer mesure
+```
 
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.

@@ -334,3 +334,17 @@ def test_gros_plan_ne_change_que_le_telephone():
     assert r.sum(1) == pytest.approx([1, 1])
     assert r[0, k.index("lire")] / r[0, k.index("autre")] == pytest.approx(6)        # proportions du premier modele
     assert r[1, 2] > .5 and A.name_action(r[1], k, phone=.5)[0] == "telephoner"
+
+
+def test_mesure_sur_videos_entieres():
+    from types import SimpleNamespace as N
+    from scripts import mesurer_videos as M
+    box = [10, 10, 50, 110]
+    piste = N(id=1, box_at=lambda f: np.array(box, float))
+    res = {"taille": (100, 100), "suivi": N(tracks=[piste]), "pistes": {1: [(k, k + 1, "autre", .9) for k in range(4)]}}
+    j = {"size": [200, 200], "boites": {"7": {str(f): [20, 20, 100, 220] for f in range(40)}},
+         "actions": {"7": [["telephoner", 1.0, 2.8]]}}
+    vrai = M.truth(j, res)
+    assert vrai == {1: ["autre", "telephoner", "telephoner", "autre"]}
+    c = M.counts([(vrai[1], ["autre", "telephone", "autre", "ecran_telephone"])])
+    assert (c["tel"], c["tel_n"], c["faux"], c["faux_n"], c["vus"], c["alertes_n"]) == (1, 2, 1, 2, 1, 0)
