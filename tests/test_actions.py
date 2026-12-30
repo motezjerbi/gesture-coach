@@ -324,3 +324,13 @@ def test_gros_plan_visage_et_mains():
     debout, assis = A.close_up([100, 50, 160, 250]), A.close_up([100, 50, 220, 170])
     assert debout.tolist() == pytest.approx([88, 50, 172, 134])                    # haut du corps, carre, centre
     assert assis[3] - assis[1] == pytest.approx(0.62 * 120) and assis[1] == 50
+
+
+def test_gros_plan_ne_change_que_le_telephone():
+    k = list(A.ACTIONS)
+    p = [[0, 0, .1, .2, 0, .6, 0, .1], [0, 0, .3, .3, 0, 0, 0, .4]]
+    q = [[0, 0, 0, .05, 0, .05, 0, .9], [0, 0, .9, .05, 0, 0, 0, .05]]
+    r = A.add_close(p, q, k)
+    assert r.sum(1) == pytest.approx([1, 1])
+    assert r[0, k.index("lire")] / r[0, k.index("autre")] == pytest.approx(6)        # proportions du premier modele
+    assert r[1, 2] > .5 and A.name_action(r[1], k, phone=.5)[0] == "telephoner"

@@ -20,6 +20,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 HEAD_FILE = ROOT / "assets/actions_head.npz"
 CAMERA_HEAD_FILE = ROOT / "assets/actions_head_camera.npz"   # appris aussi sur des cameras fixes (train_camera.py)
 # MViT reentraine en entier (train_gpu.py), facultatif : le deuxieme entrainement s'il est la, sinon le premier
+CLOSE_FILE = ROOT / "models/gros_plan/mvit_gros_plan.pt"    # deuxieme modele : visage et mains, pour le telephone
+CLOSE_FROM = 0.02        # en dessous, le premier modele exclut le telephone : gros plan inutile, calcul economise
 TUNED_FILES = [ROOT / f"models/{d}/mvit_actions.pt" for d in ("gpu2", "gpu")]
 
 ACTIONS = {"manger": "manger", "boire": "boire", "telephoner": "téléphoner",
@@ -333,7 +335,7 @@ class ActionModel:
     """tuned : MViT reentraine en entier. Jamais charge avec head=None, car les scripts
     d'entrainement des couches lineaires partent du MViT d'origine."""
 
-    def __init__(self, head=HEAD_FILE, device=None, tuned=None):
+    def __init__(self, head=HEAD_FILE, device=None, tuned=None, close=None):
         from torchvision.models.detection import (FasterRCNN_MobileNet_V3_Large_320_FPN_Weights as DW,
                                                   fasterrcnn_mobilenet_v3_large_320_fpn)
         from torchvision.models.video import MViT_V2_S_Weights as VW, mvit_v2_s
@@ -355,6 +357,29 @@ class ActionModel:
         if self.tuned:
             self.head = (*last, self.head[3])
             self.head_camera = (*last, CAMERA_THRESHOLD)
+        self.close = None
+        if self.tuned and close:           # a l'essai : pas encore mesure sur videos entieres, donc pas actif d'office
+            self.load_close(close)
+
+    def load_close(self, path):
+        """Deuxieme modele, reuni au premier pour le telephone seulement (voir add_close)."""
+        from torchvision.models.video import mvit_v2_s
+        z = torch.load(path, map_location="cpu", weights_only=True)
+        assert list(z["classes"]) == list(self.head_camera[2]) and z["seuil_reunis"]
+        self.close = mvit_v2_s(weights=None)
+        self.close.head = torch.nn.Sequential(torch.nn.Dropout(0.5), torch.nn.Linear(768, len(z["classes"])))
+        self.close.load_state_dict(z["etat"])
+        self.close.eval().to(self.device)
+        self.phone_threshold = z["seuil_reunis"]
+
+    @torch.inference_mode()
+    def classify_close(self, clips, batch=4):
+        return np.concatenate([self.close(self.to_net(clips[i:i + batch])).float().softmax(1).cpu().numpy()
+                               for i in range(0, len(clips), batch)])
+
+    def to_net(self, clips):
+        x = torch.from_numpy(np.stack(clips)).to(self.device)
+        return (x.permute(0, 4, 1, 2, 3).float() / 255 - 0.45) / 0.225
 
     def load_tuned(self, path):
         """Charge le MViT reentraine et son seuil du telephone ; renvoie sa derniere couche (W, b, classes)."""
@@ -391,9 +416,7 @@ class ActionModel:
         """Extraits uint8 (N, 16, 224, 224, 3) -> description (N, 768)."""
         out = []
         for i in range(0, len(clips), batch):
-            x = torch.from_numpy(np.stack(clips[i:i + batch])).to(self.device)
-            x = (x.permute(0, 4, 1, 2, 3).float() / 255 - 0.45) / 0.225
-            out.append(self.net(x).float().cpu().numpy())
+            out.append(self.net(self.to_net(clips[i:i + batch])).float().cpu().numpy())
         return np.concatenate(out) if out else np.zeros((0, 768), np.float32)
 
     def classify(self, emb, camera=False):
@@ -405,6 +428,19 @@ class ActionModel:
 
 def normalize(emb):
     return emb / (np.linalg.norm(emb, axis=1, keepdims=True) + 1e-8)
+
+
+def add_close(p, q, classes):
+    """Reunit les avis p (premier modele) et q (gros plan) : moyenne geometrique pour le telephone seulement.
+    Le gros plan voit moins bien les livres et les autres actions : la, seul le premier modele compte."""
+    p, q = np.asarray(p, float), np.asarray(q, float)
+    both = np.sqrt((p + 1e-3) * (q + 1e-3))
+    both /= both.sum(1, keepdims=True)
+    two = [classes.index(c) for c in ("telephoner", "ecran_telephone")]
+    rest = [i for i in range(len(classes)) if i not in two]
+    out = both.copy()
+    out[:, rest] = p[:, rest] * (1 - both[:, two].sum(1, keepdims=True)) / np.maximum(p[:, rest].sum(1, keepdims=True), 1e-9)
+    return out
 
 
 def merge_phone(p, classes):
@@ -490,15 +526,19 @@ def analyse(path, model, progress=None, strict=False):
             if len(bs) >= CLIP_LEN // 2:
                 bs = np.array(bs)
                 box = np.r_[bs[:, :2].min(0), bs[:, 2:].max(0)]
-                if model.tuned:
-                    box = upper(box)
-                todo.append((np.median(bs[:, 3] - bs[:, 1]), t.id, box))
+                todo.append((np.median(bs[:, 3] - bs[:, 1]), t.id, upper(box) if model.tuned else box, close_up(box)))
         # d'abord les personnes jugees il y a le plus longtemps (ou jamais), puis les plus grandes
         todo = sorted(todo, key=lambda r: (last.get(r[1], -1), -r[0]))[:max(BUDGET, -(-len(todo) // 2))]
         last.update((r[1], end) for r in todo)
         frames = buf + [buf[-1]] * (CLIP_LEN - len(buf))
-        ps = model.classify(model.embed([crop_clip(frames, b) for _, _, b in todo]), camera=True) if todo else []
-        for (_, tid, _), p in zip(todo, ps):
+        ps = model.classify(model.embed([crop_clip(frames, b) for _, _, b, _ in todo]), camera=True) if todo else []
+        if todo and getattr(model, "close", None) is not None:
+            classes = model.head_camera[2]
+            see = np.flatnonzero(merge_phone(ps, classes)[0][:, -1] >= CLOSE_FROM)
+            if len(see):
+                q = model.classify_close([crop_clip(frames, todo[i][3]) for i in see])
+                ps[see] = add_close(ps[see], q, classes)
+        for (_, tid, *_), p in zip(todo, ps):
             found.setdefault(tid, []).append((start / CLIP_FPS, (end + 1) / CLIP_FPS, p))
 
     for f, (last_t, img) in enumerate(iter_frames(path, max_side=CAMERA_SIDE)):
