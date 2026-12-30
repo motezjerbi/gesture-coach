@@ -351,3 +351,24 @@ def test_mesure_sur_videos_entieres():
     c = M.counts([(["autre"], ["telephone"])] * 3)
     assert c["alertes"] == c["alertes_n"] == 3                 # des personnes, pas des videos
     assert c["alertes"] + M.totals([c, c])["alertes"] == 9
+
+
+def test_journal_alertes_durables_seulement(tmp_path):
+    from src import alertes as L
+    lig = [(0, 2, "autre", .9), (2, 4, "ecran_telephone", .7), (4, 5, "incertain", .4), (5, 8, "telephone", .8),
+           (8, 10, "ecran_telephone", .6), (10, 14, "autre", .9), (14, 16, "lire", .9)]
+    tel, lire = L.episodes(lig, 1)
+    assert (tel["debut"], tel["fin"], tel["duree"], tel["action"], tel["confiance"]) == (2, 10, 7, "ecran_telephone", .8)
+    assert tel["sommet"] == 6.5 and lire["action"] == "lire"
+    assert len(L.episodes(lig, 6)) == 1 and L.episodes(lig, 1, ["lire"]) == [lire]
+    assert len(L.episodes([(0, 3, "lire", .9), (3, 6, "autre", .9), (6, 9, "lire", .9)], 1)) == 2      # trop espaces
+    assert L.clock(75.4) == "1:15" and L.clock(3725) == "1:02:05"
+
+    v = make_video(tmp_path / "v.avi", n=300)
+    before = set(tmp_path.iterdir())
+    r = A.analyse(v, FakeModel())
+    (a,) = L.journal(r, v)
+    assert a["niveau"] == L.ALERT and a["personne"] == 1 and a["nom"] == A.NAMES["telephoner"] and a["heure"] == "0:00"
+    assert a["image"].dtype == np.uint8 and a["image"].ndim == 3 and max(a["image"].shape) <= L.IMAGE_SIDE
+    assert set(tmp_path.iterdir()) == before                                    # rien n'est ecrit
+    assert L.journal(r, min_seconds=60)[0]["niveau"] == L.BRIEF and L.journal(r, min_seconds=60, brief=False) == []

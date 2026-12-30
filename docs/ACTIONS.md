@@ -229,6 +229,24 @@ Sur le réglage : 49 → 52 % (-5 à +14). Pour l'essayer quand même : `ActionM
 Seuil plus sévère du modèle actuel, 0,80 au lieu de 0,60 : personnes signalées à tort 14 → 9 sur 143 au réglage
 (31 → 14 sur 246 au test), mais téléphone trouvé 49 → 33 % (61 → 52 %). Non changé.
 
+### Journal d'alertes (30/12/2026)
+`src/alertes.py` : `journal(res, video)` liste les actions qui durent, avec heure, personne, action, durée et image.
+Deux niveaux : « alerte » à partir de 6 s reconnues, « a_verifier » en dessous (visible, mais pas une alerte).
+Une hésitation de 2 s au plus ne coupe pas l'action. Les images restent en mémoire : rien n'est écrit sur le disque.
+
+6 s choisi sur les 26 vidéos de réglage : la plus longue durée qui n'y perd pas plus d'une personne au téléphone (12 → 11).
+Une alerte est juste si l'action annoncée est annotée pendant ce temps, pour cette personne :
+
+| 42 vidéos de test de 16 s | Toutes les durées | 6 s et plus | 10 s et plus |
+|---|---|---|---|
+| Alertes justes / fausses | 59 / 65 | 45 / 31 | 33 / 15 |
+| Personnes au téléphone vues (sur 78) | 48 | 37 | 26 |
+| Personnes signalées à tort pour le téléphone (sur 251) | 33 | 22 | 12 |
+
+- Deux fois moins de fausses alertes, mais une personne au téléphone vue sur quatre passe en « à vérifier ».
+- Encore 4 alertes sur 10 sont fausses selon les annotations, qui oublient certains téléphones : à vérifier à l'œil.
+- Vidéos de 16 s seulement : le nombre de fausses alertes par heure de caméra n'est pas mesuré.
+
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.
 - Les fausses alertes sont comptées par extrait de 2 s : sur une caméra qui tourne en continu, elles s'accumulent.
