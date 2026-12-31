@@ -387,3 +387,25 @@ def test_recettes_telephone_et_reste():
     x = np.concatenate([P[k] for k in R.VIEWS], 1)
     assert all(np.array_equal(R.split(x)[k], P[k]) for k in P)
     assert "choisir_recette.py" in K.JOBS["recette"][2] and len(K.metadata("x", "recette")["kernel_sources"]) == 3
+
+
+def test_deux_modeles_reunis_comme_dans_la_mesure():
+    from scripts import choisir_recette as R
+    rng = np.random.default_rng(1)
+    wide, near, near2 = (rng.dirichlet(np.ones(R.N), 3) for _ in range(3))
+    frames, boxes = [np.zeros((240, 320, 3), np.uint8)] * A.CLIP_LEN, [np.array([10, 10, 60, 200.])] * 3
+
+    class Two:
+        tuned, together, view, head_camera, calls = True, True, "corps", (None, None, R.C, None), 0
+
+        def embed(self, clips):
+            self.calls += 1
+            return wide if self.calls == 1 else near
+
+        def classify(self, x, camera=False):
+            return x
+
+        def classify_close(self, clips):
+            return near2
+    want = R.mix({"Nc": wide, "Ng": near, "G": near2}, "nouveau, tel. deux gros plans")
+    assert np.allclose(A.judge(Two(), frames, boxes), want)

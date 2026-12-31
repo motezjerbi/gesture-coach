@@ -280,19 +280,36 @@ Résultats (31/12/2026), sur les vidéos de test :
 
 Mieux de près et en lecture, pas mieux pour le téléphone sur caméra. Mais sur les extraits, ce modèle trouve bien mieux
 le téléphone quand il regarde le visage et les mains (62 % contre 50 % en image large, à 5 % de fausses alertes ; même
-sens sur le réglage : 49 % contre 30 %). Il n'est pas encore activé.
+sens sur le réglage : 49 % contre 30 %).
 
-### Combiner image large et gros plan (en cours)
+### Combiner image large et gros plan (31/12/2026, activé)
 `scripts/choisir_recette.py` compare 9 façons de réunir les modèles et les cadrages sur les 71 vidéos entières. La façon
 et le seuil sont choisis sur le réglage seulement, avec des règles écrites avant la mesure ; le test sert une fois.
 ```
 python scripts/kaggle_gpu.py envoyer recette      # puis etat recette, et recuperer recette
 ```
+Choisi : le troisième modèle juge tout en image large ; pour le téléphone, il se réunit en gros plan avec le deuxième
+modèle (visage et mains), seuil 0,58.
+
+| | Réglage (26 vidéos) | Test (45 vidéos) | Écart sur le test, à 95 % |
+|---|---|---|---|
+| Moments au téléphone trouvés | 49 → 69 % | 61 → 64 % | -5 à +14 |
+| Autres moments pris pour du téléphone | 8 → 8 % | 12 → 13 % | -3 à +4 |
+| Moments de lecture trouvés | 12/14 → 4/14 (une seule vidéo ou presque) | 55/91 → 72/91 | **+1 à +37** |
+| Personnes signalées à tort (téléphone) | 10 → 10 % | 13 → 13 % | -3 à +3 |
+| De près, bonne réponse (extraits) | | 80 → 82 % | |
+
+- **Le gain sur le téléphone n'est pas confirmé** : le grand progrès du réglage est surtout dû au choix fait dessus.
+- Activé pour la lecture et les vidéos de près. L'application le prend si `models/gpu3/mvit_actions.pt` et
+  `models/gros_plan/mvit_gros_plan.pt` existent. Pour revenir en arrière, renommer `models/gpu3`.
+- Mêmes réponses que la mesure (écart < 0,000001 sur une vidéo), mais 2,3 fois plus lent : 71 s au lieu de 31 s pour
+  12 s de vidéo à 3 personnes (4 cœurs). `choisir_recette.py --relire outputs/recette/avis.json` cherche quels gros plans éviter.
+- Le journal d'alertes (6 s) a été réglé et mesuré avec l'ancien modèle : à remesurer.
 
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.
 - Les fausses alertes sont comptées par extrait de 2 s : sur une caméra qui tourne en continu, elles s'accumulent.
-- « Boire » est appris sur des vidéos d'alcool (petits verres, bière, vin) : l'eau ou le café restent à vérifier.
+- « Boire » : café et thé reconnus à 92 % de près avec le troisième modèle ; l'eau reste à vérifier.
 - Quand on mange et boit à la même table, les deux se confondent.
 - Au-delà de 4 personnes, elles sont jugées à tour de rôle, toutes les 2 s : une action courte peut être manquée.
 - Le nombre de personnes peut se tromper d'une ou deux, surtout en foule : quelqu'un compté deux fois (caché puis revenu,

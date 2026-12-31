@@ -8,6 +8,9 @@ Regles fixees avant la mesure, sur le REGLAGE seulement (videos entieres et extr
 - note d'une recette : moments au telephone trouves, en moyenne quand 4 a 10 % des autres moments sont pris a tort ;
 - on garde la recette la moins lente parmi celles a moins de 2 points de la meilleure ;
 - son seuil est le plus bas qui ne donne pas plus de fausses alertes que l'application actuelle.
+
+    python scripts/choisir_recette.py --relire outputs/recette/avis.json     # quelques secondes, sans carte graphique
+Cherche combien de gros plans on peut eviter quand l'image large exclut le telephone, sans perdre plus d'un point.
 """
 import argparse, gzip, json, pathlib, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -123,6 +126,37 @@ def decide(V, clips, say):
     return pick, seuil[pick]
 
 
+GATES = (0, 0.01, 0.02, 0.05, 0.10)
+
+
+def gates(path, recipe="nouveau, tel. deux gros plans", seuil=A.TOGETHER_PHONE):
+    """Vitesse : pas de gros plan quand l'image large donne moins de g au telephone. g choisi sur le reglage."""
+    V = {p: [(v["vrai"], {k: np.array(x) for k, x in v["avis"].items()}) for v in vs]
+         for p, vs in json.loads(pathlib.Path(path).read_text()).items()}
+    out = {}
+    for p, vs in V.items():
+        print(f"\n{p.upper()}, seuil {seuil:.2f}")
+        for g in GATES:
+            L, near, n = [], 0, 0
+            for real, raw in vs:
+                rows = []
+                for k, x in raw.items():
+                    P = split(x)
+                    see = A.merge_phone(P["Nc"], C)[0][:, -1] >= g
+                    near, n = near + see.sum(), n + len(see)
+                    ps = np.where(see[:, None], mix(P, recipe), P["Nc"])
+                    rows.append((real[k], [r[0] for r in A.name_rows(A.smooth(ps), C, phone=seuil)]))
+                L.append(M.counts(rows))
+            fa, tel = video_rates(L)
+            out[p, g] = tel, fa, near / max(n, 1)
+            print(f"  gros plan des {g:.2f} : telephone trouve {100 * tel:.1f} %, pris a tort {100 * fa:.1f} %, "
+                  f"gros plans calcules {100 * out[p, g][2]:.0f} %")
+    ref = out["reglage", 0]
+    pick = max(g for g in GATES if out["reglage", g][0] >= ref[0] - 0.01 and out["reglage", g][1] <= ref[1] + 0.001)
+    print(f"\nCHOISI SUR LE REGLAGE : {pick:.2f}")
+    return pick
+
+
 def main(entree, work, out, limit=None):
     log = open(out / "recette.txt", "w")
 
@@ -167,10 +201,15 @@ def main(entree, work, out, limit=None):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--entree", type=pathlib.Path, required=True, help="dossier contenant les resultats des trois carnets")
+    ap.add_argument("--entree", type=pathlib.Path, help="dossier contenant les resultats des trois carnets")
     ap.add_argument("--sortie", type=pathlib.Path, default=ROOT / "outputs")
     ap.add_argument("--travail", type=pathlib.Path, default=pathlib.Path("/tmp/mesure"))
     ap.add_argument("--videos", type=int)
+    ap.add_argument("--relire", type=pathlib.Path, help="avis.json deja calcule")
     a = ap.parse_args()
+    if a.relire:
+        sys.exit(0 if gates(a.relire) is not None else 1)
+    if not a.entree:
+        ap.error("--entree ou --relire")
     a.travail.mkdir(parents=True, exist_ok=True), a.sortie.mkdir(parents=True, exist_ok=True)
     main(a.entree, a.travail, a.sortie, a.videos)
