@@ -247,7 +247,7 @@ Une alerte est juste si l'action annoncée est annotée pendant ce temps, pour c
 - Encore 4 alertes sur 10 sont fausses selon les annotations, qui oublient certains téléphones : à vérifier à l'œil.
 - Vidéos de 16 s seulement : le nombre de fausses alertes par heure de caméra n'est pas mesuré.
 
-### Où le modèle se trompe, et troisième entraînement (préparé le 30/12/2026)
+### Où le modèle se trompe, et troisième entraînement (30/12/2026)
 Les 150 extraits de réglage (sur 253) où le téléphone est manqué au seuil 0,60, classés à l'œil sur une image chacun :
 environ 72 où le geste ou le téléphone se voit (48 %), 29 douteux, 49 cachés ou de dos (33 %). Beaucoup viennent des mêmes
 personnes dans deux caméras (foule à contre-jour, couloir). Classement approximatif, fait par une seule personne (Claude).
@@ -267,6 +267,27 @@ Le même calcul mesure ensuite ce modèle contre l'actuel sur les 71 vidéos ent
 
 Objectif : de près, 80 → 88 % ; caméras, téléphones trouvés 61 → 70 % des moments sans plus de fausses alertes.
 Hors d'atteinte : les téléphones cachés ou de dos, environ un cinquième des extraits de réglage. 100 % n'existe pas.
+
+Résultats (31/12/2026), sur les vidéos de test :
+
+| | Actuel | Troisième modèle, image large |
+|---|---|---|
+| De près, bonne réponse | 80 % | 84 % |
+| Tasses (café, thé) reconnues | non mesuré | 92 % |
+| Caméras : moments de lecture trouvés | 55 / 91 | 71 / 91 (écart +1 à +34 points) |
+| Caméras : moments au téléphone trouvés / autres pris à tort | 61 % / 12 % | 50 % / 8 % |
+| Les mêmes, à fausses alertes égales | 61 % / 12 % | 62 % / 12 % |
+
+Mieux de près et en lecture, pas mieux pour le téléphone sur caméra. Mais sur les extraits, ce modèle trouve bien mieux
+le téléphone quand il regarde le visage et les mains (62 % contre 50 % en image large, à 5 % de fausses alertes ; même
+sens sur le réglage : 49 % contre 30 %). Il n'est pas encore activé.
+
+### Combiner image large et gros plan (en cours)
+`scripts/choisir_recette.py` compare 9 façons de réunir les modèles et les cadrages sur les 71 vidéos entières. La façon
+et le seuil sont choisis sur le réglage seulement, avec des règles écrites avant la mesure ; le test sert une fois.
+```
+python scripts/kaggle_gpu.py envoyer recette      # puis etat recette, et recuperer recette
+```
 
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.

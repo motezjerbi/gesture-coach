@@ -9,6 +9,7 @@ aucune image de visage ni empreinte n'est enregistree.
 """
 from dataclasses import dataclass, field
 import bisect
+from functools import partial
 import itertools
 import pathlib
 
@@ -437,8 +438,13 @@ def normalize(emb):
 def add_close(p, q, classes):
     """Reunit les avis p (premier modele) et q (gros plan) : moyenne geometrique pour le telephone seulement.
     Le gros plan voit moins bien les livres et les autres actions : la, seul le premier modele compte."""
-    p, q = np.asarray(p, float), np.asarray(q, float)
-    both = np.sqrt((p + 1e-3) * (q + 1e-3))
+    return add_phone(p, [p, q], classes)
+
+
+def add_phone(p, experts, classes):
+    """Telephone : moyenne geometrique des avis de experts. Tout le reste : proportions de p."""
+    p = np.asarray(p, float)
+    both = np.exp(np.mean([np.log(np.asarray(e, float) + 1e-3) for e in experts], 0))
     both /= both.sum(1, keepdims=True)
     two = [classes.index(c) for c in ("telephoner", "ecran_telephone")]
     rest = [i for i in range(len(classes)) if i not in two]
@@ -519,6 +525,19 @@ def segments(rows):
 
 
 # ---------------- video complete ----------------
+def judge(model, frames, boxes):
+    """Probabilites (N, classes) de N personnes sur les memes images ; boxes : personnes entieres."""
+    view = VIEWS[getattr(model, "view", "haut")] if model.tuned else VIEWS["corps"]
+    ps = model.classify(model.embed([crop_clip(frames, view(b)) for b in boxes]), camera=True)
+    if getattr(model, "close", None) is not None:
+        classes = model.head_camera[2]
+        see = np.flatnonzero(merge_phone(ps, classes)[0][:, -1] >= CLOSE_FROM)
+        if len(see):
+            q = model.classify_close([crop_clip(frames, close_up(boxes[i])) for i in see])
+            ps[see] = add_close(ps[see], q, classes)
+    return ps
+
+
 def analyse(path, model, progress=None, strict=False):
     """Suit chaque personne et reconnait son action. Aucun reglage : les personnes proches et eloignees sont
     traitees de la meme facon, et la cadence s'adapte au nombre de personnes (voir BUDGET).
@@ -536,19 +555,13 @@ def analyse(path, model, progress=None, strict=False):
             if len(bs) >= CLIP_LEN // 2:
                 bs = np.array(bs)
                 box = np.r_[bs[:, :2].min(0), bs[:, 2:].max(0)]
-                todo.append((np.median(bs[:, 3] - bs[:, 1]), t.id, VIEWS[getattr(model, "view", "haut")](box) if model.tuned else box, close_up(box)))
+                todo.append((np.median(bs[:, 3] - bs[:, 1]), t.id, box))
         # d'abord les personnes jugees il y a le plus longtemps (ou jamais), puis les plus grandes
         todo = sorted(todo, key=lambda r: (last.get(r[1], -1), -r[0]))[:max(BUDGET, -(-len(todo) // 2))]
         last.update((r[1], end) for r in todo)
         frames = buf + [buf[-1]] * (CLIP_LEN - len(buf))
-        ps = model.classify(model.embed([crop_clip(frames, b) for _, _, b, _ in todo]), camera=True) if todo else []
-        if todo and getattr(model, "close", None) is not None:
-            classes = model.head_camera[2]
-            see = np.flatnonzero(merge_phone(ps, classes)[0][:, -1] >= CLOSE_FROM)
-            if len(see):
-                q = model.classify_close([crop_clip(frames, todo[i][3]) for i in see])
-                ps[see] = add_close(ps[see], q, classes)
-        for (_, tid, *_), p in zip(todo, ps):
+        ps = getattr(model, "judge", partial(judge, model))(frames, [b for _, _, b in todo]) if todo else []
+        for (_, tid, _), p in zip(todo, ps):
             found.setdefault(tid, []).append((start / CLIP_FPS, (end + 1) / CLIP_FPS, p))
 
     for f, (last_t, img) in enumerate(iter_frames(path, max_side=CAMERA_SIDE)):
@@ -568,13 +581,14 @@ def analyse(path, model, progress=None, strict=False):
     rows_of = {}
     for old, new in tracker.finish(f + 1).items():
         rows_of.setdefault(new, []).extend(found.get(old, []))
-    classes, tracks, probs = model.head_camera[2], {}, {}
+    classes, tracks, probs, raw = model.head_camera[2], {}, {}, {}
     for tid, rows in sorted(rows_of.items()):
         if not rows:
             continue
         rows.sort(key=lambda r: r[0])
         ps, out = smooth([r[2] for r in rows]), []
         mids = [(a + b) / 2 for a, b, _ in rows]
+        raw[tid] = np.array([r[2] for r in rows])
         probs[tid], names = ps, name_rows(ps, classes, strict, model.phone_threshold)
         for i, (a, b, _) in enumerate(rows):
             # chaque extrait compte jusqu'a mi-chemin du suivant de la meme personne
@@ -583,4 +597,4 @@ def analyse(path, model, progress=None, strict=False):
             out.append((lo, hi, *names[i]))
         tracks[tid] = out
     return {"pistes": tracks, "suivi": tracker, "duree": (f + 1) / CLIP_FPS,
-            "taille": img.shape[:2], "probas": probs}
+            "taille": img.shape[:2], "probas": probs, "brutes": raw}

@@ -1,12 +1,13 @@
-"""Lance les entrainements sur une carte graphique gratuite de Kaggle, depuis votre terminal.
+"""Lance les calculs sur une carte graphique gratuite de Kaggle, depuis votre terminal.
 
-    python scripts/kaggle_gpu.py envoyer modele3      # demarre (plusieurs heures, PC eteint possible)
-    python scripts/kaggle_gpu.py etat modele3         # ou en est-il ?
-    python scripts/kaggle_gpu.py annuler modele3      # retire l'envoi tant qu'il attend dans la file de Kaggle
-    python scripts/kaggle_gpu.py recuperer modele3    # a la fin : affiche les resultats
+    python scripts/kaggle_gpu.py envoyer recette      # demarre (PC eteint possible)
+    python scripts/kaggle_gpu.py etat recette         # ou en est-il ?
+    python scripts/kaggle_gpu.py annuler recette      # retire l'envoi tant qu'il attend dans la file de Kaggle
+    python scripts/kaggle_gpu.py recuperer recette    # a la fin : affiche les resultats
 
-modele3 : bien plus de videos de pres, puis mesure contre le modele actuel (carnet gesture-coach-actions-2, relu
-sur Kaggle). Plus anciens : gros-plan (deuxieme modele, visage et mains) et mesure (les deux reunis).
+recette : choisit comment combiner les modeles deja entraines (carnets actions-2, gros-plan et actions-3, relus sur
+Kaggle : ne pas les supprimer). Plus anciens : modele3 (entrainement avec bien plus de videos de pres), gros-plan
+(deuxieme modele, visage et mains) et mesure (les deux premiers reunis).
 Il faut la cle ~/.kaggle/kaggle.json et un compte Kaggle au numero de telephone verifie.
 Le carnet cree est prive. Il utilise le quota gratuit de carte graphique (30 h par semaine).
 """
@@ -14,6 +15,7 @@ import json, pathlib, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIRST = "gesture-coach-actions-2"      # carnet du modele actuel
 CLOSE = "gesture-coach-gros-plan"      # un carnet par travail : les precedents restent intacts
+THIRD = "gesture-coach-actions-3"
 REPO = "https://github.com/motezjerbi/gesture-coach.git"
 BRANCH = "claude/project-thread-yedx3c"
 RUN = f'''import subprocess
@@ -31,8 +33,10 @@ MEASURE = '''run("python", "-u", "/tmp/gesture-coach/scripts/mesurer_videos.py",
 '''
 # {travail: (carnet, carnets relus, programme, dossier des resultats, fichiers a afficher)}
 JOBS = {
+    "recette": ("gesture-coach-recette", [FIRST, CLOSE, THIRD],
+                RUN + MEASURE.replace("mesurer_videos", "choisir_recette") % "", ROOT / "outputs/recette", ("recette.txt",)),
     # la mesure peut echouer sans perdre l'entrainement
-    "modele3": ("gesture-coach-actions-3", [FIRST], RUN + TRAIN % '"--plus", "--passages", "14", "--par-passage", "8000"'
+    "modele3": (THIRD, [FIRST], RUN + TRAIN % '"--plus", "--passages", "14", "--par-passage", "8000"'
                 + MEASURE % ', "--nouveau", "/kaggle/working/mvit_actions.pt", check=False',
                 ROOT / "models/gpu3", ("resultats.txt", "mesure.txt")),
     "gros-plan": (CLOSE, [FIRST], RUN + TRAIN % '"--gros-plan", "--premier", "/kaggle/input"',

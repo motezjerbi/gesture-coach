@@ -372,3 +372,18 @@ def test_journal_alertes_durables_seulement(tmp_path):
     assert a["image"].dtype == np.uint8 and a["image"].ndim == 3 and max(a["image"].shape) <= L.IMAGE_SIDE
     assert set(tmp_path.iterdir()) == before                                    # rien n'est ecrit
     assert L.journal(r, min_seconds=60)[0]["niveau"] == L.BRIEF and L.journal(r, min_seconds=60, brief=False) == []
+
+
+def test_recettes_telephone_et_reste():
+    from scripts import choisir_recette as R, kaggle_gpu as K
+    rng = np.random.default_rng(0)
+    P = {k: rng.dirichlet(np.ones(R.N), 5) for k in R.VIEWS}
+    assert np.array_equal(R.mix(P, "actuel"), P["A"])                   # un seul avis : l'application, au bit pres
+    q = R.mix(P, "nouveau, tel. en gros plan")
+    assert np.allclose(q.sum(1), 1)
+    i, j = R.C.index("manger"), R.C.index("lire")
+    assert np.allclose(q[:, i] / q[:, j], P["Nc"][:, i] / P["Nc"][:, j])      # hors telephone : l'image large decide
+    assert R.cost("actuel") == 1 and R.cost("nouveau, tel. trois avis") == 4
+    x = np.concatenate([P[k] for k in R.VIEWS], 1)
+    assert all(np.array_equal(R.split(x)[k], P[k]) for k in P)
+    assert "choisir_recette.py" in K.JOBS["recette"][2] and len(K.metadata("x", "recette")["kernel_sources"]) == 3

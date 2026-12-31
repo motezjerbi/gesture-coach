@@ -1,0 +1,176 @@
+"""Choisit comment combiner les modeles et les cadrages, puis mesure ce choix une seule fois sur le test.
+
+    python scripts/choisir_recette.py --entree /kaggle/input --sortie /kaggle/working
+
+Prevu pour Kaggle (python scripts/kaggle_gpu.py envoyer recette). Chaque avis (modele, cadrage) est calcule une fois sur
+les 71 videos entieres ; toutes les combinaisons s'en deduisent.
+Regles fixees avant la mesure, sur le REGLAGE seulement (videos entieres et extraits, a poids egal) :
+- note d'une recette : moments au telephone trouves, en moyenne quand 4 a 10 % des autres moments sont pris a tort ;
+- on garde la recette la moins lente parmi celles a moins de 2 points de la meilleure ;
+- son seuil est le plus bas qui ne donne pas plus de fausses alertes que l'application actuelle.
+"""
+import argparse, gzip, json, pathlib, sys, time
+from concurrent.futures import ThreadPoolExecutor
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import numpy as np
+from src import actions as A
+from scripts import mesurer_videos as M, train_gpu as G
+
+C, N = G.CLASSES, len(G.CLASSES)
+# avis : (modele, cadrage). A : actuel ; N : nouveau (modele3) ; G : deuxieme modele, gros plan
+VIEWS = {"A": ("A", "haut"), "Nc": ("N", "corps"), "Nh": ("N", "haut"), "Ng": ("N", "gros_plan"), "G": ("G", "gros_plan")}
+# recette : (avis pour tout, avis reunis pour le telephone)
+RECIPES = {"actuel": ("A", ["A"]), "nouveau, image large": ("Nc", ["Nc"]), "nouveau, buste": ("Nh", ["Nh"]),
+           "nouveau, tel. en gros plan": ("Nc", ["Ng"]), "nouveau, tel. large et gros plan": ("Nc", ["Nc", "Ng"]),
+           "nouveau, tel. buste et gros plan": ("Nh", ["Nh", "Ng"]),
+           "nouveau, tel. avec actuel": ("Nc", ["Ng", "A"]), "nouveau, tel. deux gros plans": ("Nc", ["Ng", "G"]),
+           "nouveau, tel. trois avis": ("Nc", ["Ng", "A", "G"])}
+GRID = np.arange(0.10, 0.96, 0.01).round(2)
+TARGETS = np.arange(0.04, 0.101, 0.01)
+NOW = M.NOW
+
+
+def mix(P, recipe):
+    base, experts = RECIPES[recipe]
+    if experts == [base]:
+        return np.asarray(P[base])          # un seul avis : exactement ce que fait l'application
+    return A.add_phone(P[base], [P[e] for e in experts], C)
+
+
+def cost(recipe):
+    base, experts = RECIPES[recipe]
+    return len({base, *experts})
+
+
+class All:
+    """Tient lieu de modele : meme suivi, et tous les avis cote a cote pour chaque extrait."""
+    tuned, head_camera, phone_threshold = True, (None, None, C, None), NOW
+
+    def __init__(self, models):
+        self.models = models
+
+    def detect(self, img):
+        return self.models["A"].detect(img)
+
+    def judge(self, frames, boxes):
+        out = []
+        for m, view in VIEWS.values():
+            net = self.models[m]
+            out.append(net.classify(net.embed([A.crop_clip(frames, A.VIEWS[view](b)) for b in boxes]), camera=True))
+        return np.concatenate(out, 1)
+
+
+def split(x):
+    return {k: x[:, i * N:(i + 1) * N] for i, k in enumerate(VIEWS)}
+
+
+def video_counts(V, recipe, seuils):
+    """{seuil: [compteurs par video]} ; V : [(vrai, avis bruts)]."""
+    ready = [[(real[p], A.smooth(mix(split(x), recipe))) for p, x in raw.items()] for real, raw in V]
+    return {s: [M.counts([(t, [n[0] for n in A.name_rows(ps, C, phone=s)]) for t, ps in v]) for v in ready] for s in seuils}
+
+
+def video_rates(L):
+    c = M.totals(L)
+    return c["faux"] / max(c["faux_n"], 1), c["tel"] / max(c["tel_n"], 1)
+
+
+def clip_rates(P, rows, s):
+    res, fa, _ = G.rates(P, rows, s)
+    return fa, res[A.PHONE][0]
+
+
+def curve(points):
+    """Telephones trouves, en moyenne sur TARGETS ; points : [(fausses alertes, trouves)] pour chaque seuil."""
+    best = [max([t for f, t in points if f <= x], default=0.0) for x in TARGETS]
+    return float(np.mean(best))
+
+
+def load_clips(entree):
+    """{partie: (lignes, {avis: probabilites})}, extraits calcules pendant les entrainements, remis dans le meme ordre."""
+    old, new = (np.load(next(p for p in sorted(entree.rglob("predictions.npz")) if k in str(p))) for k in ("gros-plan", "actions-3"))
+    out = {}
+    for part, key in (("reglage", "rows_reglage"), ("test", "rows")):
+        ro, rn = json.loads(str(old[key])), json.loads(str(new[key]))
+        at = {(r["f"], r["label"], r.get("start")): i for i, r in enumerate(ro)}
+        keep = [(at[k], i) for i, r in enumerate(rn) if (k := (r["f"], r["label"], r.get("start"))) in at]
+        assert len(keep) == len(ro), f"extraits differents : {len(keep)} communs sur {len(ro)}"
+        i, j = map(list, zip(*keep))
+        pre = "reglage_" if part == "reglage" else ""
+        out[part] = [rn[k] for k in j], {"A": old[f"premier_{part}"][i], "G": old[f"gros_plan_{part}"][i],
+                                         "Nc": new[pre + "corps"][j], "Nh": new[pre + "haut"][j], "Ng": new[pre + "gros_plan"][j]}
+    return out
+
+
+def decide(V, clips, say):
+    rows, P = clips
+    now = np.mean([video_rates(video_counts(V, "actuel", [NOW])[NOW])[0], clip_rates(P["A"], rows, NOW)[0]])
+    say(f"\nREGLAGE : note de chaque recette (fausses alertes actuelles : {100 * now:.1f} %)")
+    note, seuil = {}, {}
+    for r in RECIPES:
+        vc, Q = video_counts(V, r, GRID), mix(P, r)
+        v, c = [video_rates(vc[s]) for s in GRID], [clip_rates(Q, rows, s) for s in GRID]
+        note[r] = (curve(v) + curve(c)) / 2
+        ok = [i for i in range(len(GRID)) if (v[i][0] + c[i][0]) / 2 <= now + 1e-9]
+        i = min(ok) if ok else len(GRID) - 1
+        seuil[r] = float(GRID[i])
+        say(f"  {r:34s} note {100 * note[r]:5.1f} | videos {100 * curve(v):5.1f} | extraits {100 * curve(c):5.1f} | "
+            f"{cost(r)} calcul(s) | au seuil {seuil[r]:.2f} : trouve {100 * v[i][1]:.0f} % (videos), {100 * c[i][1]:.0f} % (extraits)")
+    top = max(note.values())
+    pick = min((r for r in RECIPES if note[r] >= top - 0.02), key=lambda r: (cost(r), -note[r]))
+    say(f"\nCHOISI SUR LE REGLAGE : {pick}, seuil {seuil[pick]:.2f}")
+    return pick, seuil[pick]
+
+
+def main(entree, work, out, limit=None):
+    log = open(out / "recette.txt", "w")
+
+    def say(*a):
+        print(*a, flush=True)
+        print(*a, file=log, flush=True)
+    find = lambda slug, name: next(p for p in sorted(entree.rglob(name)) if slug in str(p))
+    files = {"A": find("actions-2", "mvit_actions.pt"), "N": find("actions-3", "mvit_actions.pt"), "G": find("gros-plan", "mvit_gros_plan.pt")}
+    print(files, flush=True)
+    clips = load_clips(entree)                    # d'abord : une erreur ici arrete tout de suite
+    models = {k: A.ActionModel(tuned=f) for k, f in files.items()}
+    assert all(list(m.head_camera[2]) == C for m in models.values())
+    model, jobs = All(models), json.loads(gzip.decompress(M.JOBS.read_bytes()))[:limit]
+    V, t0 = {"reglage": [], "test": []}, time.time()
+    with ThreadPoolExecutor(4) as ex:
+        paths = ex.map(lambda x: M.fetch(x[1], work / f"{x[0]}.mp4"), enumerate(jobs))
+        for i, (j, path) in enumerate(zip(jobs, paths)):
+            if path is None:
+                say("video illisible :", j["video"])
+                continue
+            r = A.analyse(path, model)
+            V[j["part"]].append((M.truth(j, r), r["brutes"]))
+            path.unlink()
+            print(f"video {i + 1}/{len(jobs)}, {len(r['pistes'])} personnes, {(time.time() - t0) / 60:.0f} min", flush=True)
+    (out / "avis.json").write_text(json.dumps({p: [dict(vrai=t, avis={k: x.round(3).tolist() for k, x in raw.items()})
+                                                   for t, raw in v] for p, v in V.items()}))
+    pick, seuil = decide(V["reglage"], clips["reglage"], say)
+    for title, r, s in (("RECETTE CHOISIE", pick, seuil),):
+        for p in V:
+            M.table({M.VERSIONS[0]: video_counts(V[p], "actuel", [NOW])[NOW], M.VERSIONS[1]: video_counts(V[p], r, [s])[s]},
+                    say, f"{title}, videos entieres, {p.upper()} : actuel -> nouveau")
+    rows, P = clips["test"]
+    y, near = np.array([x["label"] for x in rows]), np.array([x["kind"] == "pres_val" for x in rows])
+    say("\nEXTRAITS DE TEST")
+    for name, Q, s in (("actuel", P["A"], NOW), (pick, mix(P, pick), seuil)):
+        res, fa, alert = G.rates(Q, rows, s)
+        say(f"  {name:34s} telephone {100 * res[A.PHONE][0]:.0f} % / juste {100 * res[A.PHONE][1]:.0f} % | lecture "
+            f"{100 * res['lire'][0]:.0f} % / juste {100 * res['lire'][1]:.0f} % | fausses alertes {100 * alert:.0f} % | "
+            f"de pres {100 * (Q[near].argmax(1) == [C.index(c) for c in y[near]]).mean():.1f} %")
+    say("\nfini")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--entree", type=pathlib.Path, required=True, help="dossier contenant les resultats des trois carnets")
+    ap.add_argument("--sortie", type=pathlib.Path, default=ROOT / "outputs")
+    ap.add_argument("--travail", type=pathlib.Path, default=pathlib.Path("/tmp/mesure"))
+    ap.add_argument("--videos", type=int)
+    a = ap.parse_args()
+    a.travail.mkdir(parents=True, exist_ok=True), a.sortie.mkdir(parents=True, exist_ok=True)
+    main(a.entree, a.travail, a.sortie, a.videos)
