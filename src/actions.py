@@ -25,6 +25,7 @@ CLOSE_FILE = ROOT / "models/gros_plan/mvit_gros_plan.pt"    # deuxieme modele : 
 CLOSE_FROM = 0.10        # en dessous, le premier modele exclut le telephone : gros plan inutile, calcul economise
 THIRD_FILE = ROOT / "models/gpu3/mvit_actions.pt"          # troisieme entrainement ; utilise avec CLOSE_FILE
 TOGETHER_PHONE = 0.58    # leur seuil du telephone, choisi sur le reglage (scripts/choisir_recette.py)
+TOGETHER_FROM = 0.05     # et l'avis de l'image large en dessous duquel le gros plan est inutile (choisi de meme)
 TUNED_FILES = [ROOT / f"models/{d}/mvit_actions.pt" for d in ("gpu2", "gpu")]
 
 ACTIONS = {"manger": "manger", "boire": "boire", "telephoner": "téléphoner",
@@ -538,9 +539,12 @@ def judge(model, frames, boxes):
     view = VIEWS[getattr(model, "view", "haut")] if model.tuned else VIEWS["corps"]
     ps = model.classify(model.embed([crop_clip(frames, view(b)) for b in boxes]), camera=True)
     if getattr(model, "together", False):      # l'image large juge tout, sauf le telephone : deux avis en gros plan
-        near = [crop_clip(frames, close_up(b)) for b in boxes]
-        return add_phone(ps, [model.classify(model.embed(near), camera=True), model.classify_close(near)],
-                         model.head_camera[2])
+        classes = model.head_camera[2]
+        see = np.flatnonzero(merge_phone(ps, classes)[0][:, -1] >= TOGETHER_FROM)
+        if len(see):
+            near = [crop_clip(frames, close_up(boxes[i])) for i in see]
+            ps[see] = add_phone(ps[see], [model.classify(model.embed(near), camera=True), model.classify_close(near)], classes)
+        return ps
     if getattr(model, "close", None) is not None:
         classes = model.head_camera[2]
         see = np.flatnonzero(merge_phone(ps, classes)[0][:, -1] >= CLOSE_FROM)

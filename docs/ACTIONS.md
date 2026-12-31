@@ -303,10 +303,14 @@ modèle (visage et mains), seuil 0,58.
 - Activé pour la lecture et les vidéos de près. L'application le prend si `models/gpu3/mvit_actions.pt` et
   `models/gros_plan/mvit_gros_plan.pt` existent. Pour revenir en arrière, renommer `models/gpu3`.
 - Mêmes réponses que la mesure (écart < 0,000001 sur une vidéo), mais 2,3 fois plus lent : 71 s au lieu de 31 s pour
-  12 s de vidéo à 3 personnes (4 cœurs). `choisir_recette.py --relire outputs/recette/avis.json` cherche quels gros plans éviter.
+  12 s de vidéo à 3 personnes (4 cœurs).
+- Pour aller plus vite, pas de gros plan quand l'image large donne moins de 5 % au téléphone (choisi sur le réglage :
+  68,7 → 68,0 % trouvés). Test : 64,0 % trouvés, inchangé, autres moments pris à tort 12,6 → 11,8 %, 29 % de gros plans en moins.
 - Lecture perdue sur le réglage : les 14 moments sont une seule personne, dans une seule vidéo ; l'image large seule en
   trouvait 14. La perte vient donc des avis en gros plan, qui ne servent qu'au téléphone mais font baisser le reste.
-  Piste mesurée par `--relire` : laisser le dernier mot à l'image large quand elle est sûre d'une lecture (0,5 ou plus).
+  Le gros plan coupe le livre posé sur les genoux. Avec la règle des 5 % : 10 sur 14 au lieu de 4.
+- Écarté : laisser le dernier mot à l'image large quand elle est sûre d'une lecture (0,5 ou plus). Réglage 13/14, mais sur le
+  test aucun gain en lecture (72 → 71 sur 91) et moins de téléphones trouvés (64,0 → 60,8 %).
 - Le journal d'alertes (6 s) a été réglé et mesuré avec l'ancien modèle : à remesurer.
 
 ## Limites

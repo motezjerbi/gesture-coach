@@ -393,6 +393,8 @@ def test_deux_modeles_reunis_comme_dans_la_mesure():
     from scripts import choisir_recette as R
     rng = np.random.default_rng(1)
     wide, near, near2 = (rng.dirichlet(np.ones(R.N), 3) for _ in range(3))
+    wide[1] = np.eye(R.N)[R.C.index("lire")]              # telephone exclu en image large : pas de gros plan
+    see = [0, 2]
     frames, boxes = [np.zeros((240, 320, 3), np.uint8)] * A.CLIP_LEN, [np.array([10, 10, 60, 200.])] * 3
 
     class Two:
@@ -400,12 +402,14 @@ def test_deux_modeles_reunis_comme_dans_la_mesure():
 
         def embed(self, clips):
             self.calls += 1
-            return wide if self.calls == 1 else near
+            return wide.copy() if self.calls == 1 else near[see]
 
         def classify(self, x, camera=False):
             return x
 
         def classify_close(self, clips):
-            return near2
+            assert len(clips) == 2
+            return near2[see]
     want = R.mix({"Nc": wide, "Ng": near, "G": near2}, "nouveau, tel. deux gros plans")
+    want[1] = wide[1]
     assert np.allclose(A.judge(Two(), frames, boxes), want)
