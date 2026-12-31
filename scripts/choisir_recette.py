@@ -187,6 +187,44 @@ def reading(V, recipe, seuil, gate):
                   f"{100 * tel:.1f} %, pris a tort {100 * fa:.1f} % | lecteurs annonces : {said}")
 
 
+def compare_teacher(path, entree, out):
+    """Le professeur voit-il mieux que l'application, sur les memes extraits ? Regle fixee avant : il vaut la peine
+    d'instruire un petit modele s'il gagne au moins 5 points de note sur le reglage. Le test ne sert qu'a verifier."""
+    log = open(out / "professeur.txt", "w")
+
+    def say(*a):
+        print(*a, flush=True)
+        print(*a, file=log, flush=True)
+    T, data = np.load(path), {}
+    for part, (rows, P) in load_clips(entree).items():
+        rt = json.loads(str(T["rows_reglage" if part == "reglage" else "rows"]))
+        at = {(r["f"], r["label"], r.get("start")): i for i, r in enumerate(rt)}
+        both = [(i, at[k]) for i, r in enumerate(rows) if (k := (r["f"], r["label"], r.get("start"))) in at]
+        i, j = map(list, zip(*both))
+        pre = "reglage_" if part == "reglage" else ""
+        c, h, g = (T[pre + v][j] for v in ("corps", "haut", "gros_plan"))
+        P = {k: v[i] for k, v in P.items()}
+        see = A.merge_phone(P["Nc"], C)[0][:, -1] >= A.TOGETHER_FROM
+        app = np.where(see[:, None], mix(P, "nouveau, tel. deux gros plans"), P["Nc"])
+        say(f"{part} : {len(i)} extraits communs sur {len(rows)}")
+        data[part] = [rows[k] for k in i], {"application": app, "professeur, image large": c, "professeur, buste": h,
+            "professeur, tel. en gros plan": A.add_phone(c, [g], C), "professeur, tel. large et gros plan": A.add_phone(c, [c, g], C)}
+    note = {}
+    for part, (rows, Q) in data.items():
+        y, near = np.array([r["label"] for r in rows]), np.array([r["kind"].startswith("pres") for r in rows])
+        say(f"\n{part.upper()}")
+        for name, q in Q.items():
+            pts = [clip_rates(q, rows, s) for s in GRID]
+            note[part, name] = curve(pts)
+            read = G.rates(q, rows, A.TOGETHER_PHONE)[0]["lire"]
+            close = f" | de pres {100 * (q[near].argmax(1) == [C.index(c) for c in y[near]]).mean():.1f} %" if near.any() else ""
+            say(f"  {name:36s} telephone, note {100 * note[part, name]:5.1f} | lecture {100 * read[0]:.0f} % / juste {100 * read[1]:.0f} %{close}")
+    pick = max((n for p, n in note if p == "reglage" and n != "application"), key=lambda n: note["reglage", n])
+    gain = {p: 100 * (note[p, pick] - note[p, "application"]) for p in data}
+    say(f"\nMEILLEUR PROFESSEUR SUR LE REGLAGE : {pick} | gain {gain['reglage']:+.1f} points, et {gain['test']:+.1f} sur le test")
+    say("VERDICT : " + ("il vaut la peine d'instruire un petit modele" if gain["reglage"] >= 5 else "gain trop faible, piste a abandonner"))
+
+
 def main(entree, work, out, limit=None):
     log = open(out / "recette.txt", "w")
 
@@ -236,7 +274,10 @@ if __name__ == "__main__":
     ap.add_argument("--travail", type=pathlib.Path, default=pathlib.Path("/tmp/mesure"))
     ap.add_argument("--videos", type=int)
     ap.add_argument("--relire", type=pathlib.Path, help="avis.json deja calcule")
+    ap.add_argument("--professeur", type=pathlib.Path, help="predictions.npz du professeur, a comparer a l'application")
     a = ap.parse_args()
+    if a.professeur:
+        sys.exit(compare_teacher(a.professeur, a.entree, a.sortie))
     if a.relire:
         sys.exit(0 if gates(a.relire) is not None else 1)
     if not a.entree:

@@ -1,11 +1,12 @@
 """Lance les calculs sur une carte graphique gratuite de Kaggle, depuis votre terminal.
 
-    python scripts/kaggle_gpu.py envoyer recette      # demarre (PC eteint possible)
-    python scripts/kaggle_gpu.py etat recette         # ou en est-il ?
-    python scripts/kaggle_gpu.py annuler recette      # retire l'envoi tant qu'il attend dans la file de Kaggle
-    python scripts/kaggle_gpu.py recuperer recette    # a la fin : affiche les resultats
+    python scripts/kaggle_gpu.py envoyer professeur      # demarre (PC eteint possible)
+    python scripts/kaggle_gpu.py etat professeur         # ou en est-il ?
+    python scripts/kaggle_gpu.py annuler professeur      # retire l'envoi tant qu'il attend dans la file de Kaggle
+    python scripts/kaggle_gpu.py recuperer professeur    # a la fin : affiche les resultats
 
-recette : choisit comment combiner les modeles deja entraines (carnets actions-2, gros-plan et actions-3, relus sur
+professeur : entraine un gros modele et le compare a l'application, sans rien changer au PC (ses fichiers, tres
+lourds, restent sur Kaggle : seuls les resultats sont telecharges). Plus anciens : recette, qui choisit comment combiner les modeles deja entraines (carnets actions-2, gros-plan et actions-3, relus sur
 Kaggle : ne pas les supprimer). Plus anciens : modele3 (entrainement avec bien plus de videos de pres), gros-plan
 (deuxieme modele, visage et mains) et mesure (les deux premiers reunis).
 Il faut la cle ~/.kaggle/kaggle.json et un compte Kaggle au numero de telephone verifie.
@@ -33,6 +34,12 @@ MEASURE = '''run("python", "-u", "/tmp/gesture-coach/scripts/mesurer_videos.py",
 '''
 # {travail: (carnet, carnets relus, programme, dossier des resultats, fichiers a afficher)}
 JOBS = {
+    # sans « check=False » : si l'entrainement echoue, la comparaison n'a pas de sens
+    "professeur": ("gesture-coach-professeur", [CLOSE, THIRD],
+                   RUN + 'run("pip", "install", "-q", "transformers>=4.53")\n'
+                   + TRAIN % '"--plus", "--professeur", "--passages", "8", "--par-passage", "8000", "--heures", "5"'
+                   + MEASURE.replace("mesurer_videos", "choisir_recette") % ', "--professeur", "/kaggle/working/predictions.npz"',
+                   ROOT / "outputs/professeur", ("resultats.txt", "professeur.txt")),
     "recette": ("gesture-coach-recette", [FIRST, CLOSE, THIRD],
                 RUN + MEASURE.replace("mesurer_videos", "choisir_recette") % "", ROOT / "outputs/recette", ("recette.txt",)),
     # la mesure peut echouer sans perdre l'entrainement
@@ -92,7 +99,14 @@ def main(cmd="", job=""):
         out.mkdir(parents=True, exist_ok=True)
         for r in reports:
             (out / r).unlink(missing_ok=True)          # sinon un ancien resultat serait affiche si l'envoi echoue
-        code = kaggle("kernels", "output", ref, "-p", str(out), "-o")
+        only = ()
+        if job == "professeur":                            # le reste pese plusieurs Go
+            r = subprocess.run([sys.executable, "-m", "kaggle", "kernels", "output", "--help"], capture_output=True, text=True)
+            if "--file-pattern" not in r.stdout:
+                print("Outil Kaggle trop ancien. Lancez : pip install -U kaggle   puis recommencez.")
+                return 1
+            only = "--file-pattern", r".*(\.txt|predictions\.npz)$"
+        code = kaggle("kernels", "output", ref, "-p", str(out), "-o", *only)
         texts = [(out / r).read_text() for r in reports if (out / r).exists()]
         print("\n" + "\n".join(texts) if texts else "\nPas encore de resultats : verifiez avec « etat ».")
         return code

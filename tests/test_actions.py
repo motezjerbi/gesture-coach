@@ -413,3 +413,17 @@ def test_deux_modeles_reunis_comme_dans_la_mesure():
     want = R.mix({"Nc": wide, "Ng": near, "G": near2}, "nouveau, tel. deux gros plans")
     want[1] = wide[1]
     assert np.allclose(A.judge(Two(), frames, boxes), want)
+
+
+def test_professeur_memes_entrees_et_couches_figees():
+    t = pytest.importorskip("transformers")
+    import torch
+    from scripts import train_gpu as G
+    c = t.VJEPA2Config(crop_size=A.SIZE, hidden_size=48, num_attention_heads=2, num_hidden_layers=3, num_pooler_layers=1,
+                       pred_hidden_size=48, pred_num_attention_heads=2, pred_num_hidden_layers=1)
+    net = G.Teacher(c, trained=1)
+    y = net(torch.randn(2, 3, A.CLIP_LEN, A.SIZE, A.SIZE))
+    assert y.shape == (2, len(G.CLASSES))
+    y.sum().backward()
+    assert all(p.grad is None for m in net.layers[:2] for p in m.parameters())
+    assert all(p.grad is not None for p in net.layers[2].parameters()) and net.head[1].weight.grad is not None

@@ -313,6 +313,17 @@ modèle (visage et mains), seuil 0,58.
   test aucun gain en lecture (72 → 71 sur 91) et moins de téléphones trouvés (64,0 → 60,8 %).
 - Le journal d'alertes (6 s) a été réglé et mesuré avec l'ancien modèle : à remesurer.
 
+### Un gros modèle « professeur » pour le téléphone (préparé le 31/12/2026, pas encore mesuré)
+V-JEPA 2 ViT-L (Meta, licence MIT, 300 millions de paramètres), dans sa version déjà entraînée sur les gestes avec objets de
+Something-Something v2 : https://huggingface.co/docs/transformers/model_doc/vjepa2. Trop lent pour un PC sans carte graphique : il
+servirait à instruire un petit modèle, de même taille que l'actuel. `train_gpu.py --plus --professeur` l'entraîne (8 dernières
+couches sur 24) sur les mêmes extraits, puis `choisir_recette.py --professeur` le compare à l'application.
+```
+python scripts/kaggle_gpu.py envoyer professeur      # puis etat professeur, et recuperer professeur
+```
+Règle fixée avant la mesure : on continue s'il gagne au moins 5 points de note (téléphone) sur les extraits de réglage. Le
+petit modèle n'en gardera sans doute qu'une partie.
+
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.
 - Les fausses alertes sont comptées par extrait de 2 s : sur une caméra qui tourne en continu, elles s'accumulent.

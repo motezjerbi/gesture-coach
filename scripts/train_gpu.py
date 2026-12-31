@@ -9,6 +9,10 @@ Ecrit mvit_actions.pt (~70 Mo) et resultats.txt.
 
 Avec --gros-plan : entraine un deuxieme modele qui ne voit que le visage et les mains, puis le mesure seul et reuni
 avec le premier (--premier : dossier ou chercher son mvit_actions.pt). Ecrit mvit_gros_plan.pt.
+
+Avec --professeur (et --plus) : memes extraits, mais V-JEPA 2 ViT-L (Meta, licence MIT, 300 millions de parametres,
+deja entraine a reconnaitre des gestes avec des objets). Trop lent pour un PC : il ne sert qu'a instruire un petit
+modele ensuite. Ecrit professeur.pt, et extraits.tar pour ne pas tout preparer une deuxieme fois.
 """
 import argparse, collections, json, os, pathlib, shutil, subprocess, sys, tarfile, time, zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -311,6 +315,43 @@ def build():
     return net
 
 
+TEACHER = "facebook/vjepa2-vitl-fpc16-256-ssv2"
+TRAINED = 8              # dernieres couches entrainees, sur 24 : au-dela, trop long pour une carte gratuite
+
+
+class Teacher(torch.nn.Module):
+    """V-JEPA 2 avec les memes entrees et sorties que notre MViT. config : reseau au hasard, pour les tests."""
+
+    def __init__(self, config=None, trained=TRAINED):
+        super().__init__()
+        from transformers import VJEPA2Config, VJEPA2ForVideoClassification as V
+        if config is None:
+            config = VJEPA2Config.from_pretrained(TEACHER)
+            config.crop_size = A.SIZE                     # positions relatives : 224 au lieu de 256 sans rien reapprendre
+            full, info = V.from_pretrained(TEACHER, config=config, output_loading_info=True)
+            assert not info["missing_keys"] and not info.get("mismatched_keys"), info
+        else:
+            full = V(config)
+        enc = full.vjepa2.encoder
+        self.embeddings, self.layers, self.norm, self.pooler = enc.embeddings, enc.layer, enc.layernorm, full.pooler
+        self.frozen = len(self.layers) - trained
+        for m in (self.embeddings, *self.layers[:self.frozen]):
+            m.requires_grad_(False)
+        self.head = torch.nn.Sequential(torch.nn.Dropout(0.5), torch.nn.Linear(config.hidden_size, len(CLASSES)))
+        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1, 1), persistent=False)
+        self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1, 1), persistent=False)
+
+    def forward(self, x):
+        x = ((x * STD + MEAN - self.mean) / self.std).transpose(1, 2)
+        with torch.no_grad():
+            x = self.embeddings(x)
+            for m in self.layers[:self.frozen]:
+                x = m(x, None)[0]
+        for m in self.layers[self.frozen:]:
+            x = m(x, None)[0]
+        return self.head(self.pooler(self.norm(x)))
+
+
 def predict(net, root, rows, view, dev, batch, workers):
     net.eval()
     out = []
@@ -392,7 +433,7 @@ def mix(x, y, rng):
 
 
 def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False, keep_every=1,
-          close=False, first=None, more=False):
+          close=False, first=None, more=False, teacher=None):
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     workers = min(4, os.cpu_count() or 1) if dev == "cuda" else 0
     rows, root, t0 = json.loads((work / "index.json").read_text()), work / "clips", time.time()
@@ -407,7 +448,8 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
     if close:
         say("gros plan ; premier modele :", first or "INTROUVABLE")
 
-    net = build().to(dev)
+    net = (teacher or build()).to(dev)
+    dest = out / ("professeur.pt" if teacher else "mvit_actions.pt")
     par = torch.nn.DataParallel(net) if dev == "cuda" and torch.cuda.device_count() > 1 else net
     # reference : derniere couche seule, sur les memes extraits (la methode precedente)
     if reference:
@@ -462,7 +504,7 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
             avg.update_parameters(net)
             tot_l, n = tot_l + loss.item(), n + 1
         say(f"passage {e + 1}/{epochs} : perte {tot_l / max(n, 1):.3f}, {(time.time() - t0) / 60:.0f} min")
-        if (e + 1) % keep_every == 0 or e + 1 == epochs:
+        if not teacher and ((e + 1) % keep_every == 0 or e + 1 == epochs):      # professeur : 3 Go par point de reprise
             torch.save(dict(net=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(),
                             scaler=scaler.state_dict(), avg=avg.state_dict(), epoch=e + 1), work / "reprise.pt")
             copy(work / "reprise.pt", ck)
@@ -480,7 +522,7 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
     say(f"\nCHOISI SUR LE REGLAGE : cadrage « {view} », seuil du telephone {seuil:.2f}")
     # modele ecrit avant la mesure : une panne pendant le test ne fait rien perdre
     torch.save({"etat": {k: v.half() if v.is_floating_point() else v for k, v in net.state_dict().items()},
-                "classes": CLASSES, "cadrage": view, "seuil_telephone": seuil}, out / "mvit_actions.pt")
+                "classes": CLASSES, "cadrage": view, "seuil_telephone": seuil}, dest)
     for v, P in views.items() if more else ():
         score(P, val, say, f"REGLAGE, cadrage {v}")
     final = {v: predict(par, root, test, v, dev, batch, workers) for v in crops}
@@ -494,7 +536,7 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
     np.savez(out / "predictions.npz", rows=json.dumps(test), rows_reglage=json.dumps(val), **final,
              **{f"reglage_{v}": P for v, P in views.items()})
     ck.unlink(missing_ok=True)
-    say("\nfini :", out / "mvit_actions.pt")
+    say("\nfini :", dest)
 
 
 def measure_close(net, par, root, val, test, first, out, say, dev, batch, workers):
@@ -529,6 +571,17 @@ def measure_close(net, par, root, val, test, first, out, say, dev, batch, worker
                out / "mvit_gros_plan.pt")
 
 
+def archive(work, out, limit=15e9):
+    """Garde les extraits prepares, sauf s'ils depassent la place offerte par Kaggle (20 Go)."""
+    size = sum(f.stat().st_size for f in (work / "clips").iterdir())
+    print(f"extraits : {size / 1e9:.1f} Go", flush=True)
+    if size > limit:
+        return print("trop gros : extraits non gardes", flush=True)
+    with tarfile.open(out / "extraits.tar", "w") as t:
+        t.add(work / "index.json", "index.json")
+        t.add(work / "clips", "clips")
+
+
 def features(net, root, rows, dev, batch, workers):
     net.eval()
     out = []
@@ -555,7 +608,9 @@ if __name__ == "__main__":
     ap.add_argument("--gros-plan", action="store_true", help="deuxieme modele : visage et mains seulement")
     ap.add_argument("--plus", action="store_true", help="bien plus de videos de pres, et trois cadrages")
     ap.add_argument("--premier", type=pathlib.Path, help="dossier ou chercher mvit_actions.pt, le premier modele")
+    ap.add_argument("--professeur", action="store_true", help="avec --plus : gros modele, qui en instruira un petit")
     a = ap.parse_args()
+    teacher = Teacher() if a.professeur else None          # d'abord : s'il ne se telecharge pas, autant le savoir tout de suite
     if a.exiger_gpu:
         try:
             torch.ones(8, device="cuda").sum().item()
@@ -568,4 +623,6 @@ if __name__ == "__main__":
     if a.preparer:
         sys.exit(print("Extraits prets : il reste l'entrainement, avec une carte graphique."))
     train(a.travail, a.sortie, a.passages, a.lot, a.par_passage, a.heures, keep_every=a.garder_tous_les,
-          close=a.gros_plan, first=next(iter(sorted(a.premier.rglob("mvit_actions.pt"))), None) if a.premier else None, more=a.plus)
+          close=a.gros_plan, first=next(iter(sorted(a.premier.rglob("mvit_actions.pt"))), None) if a.premier else None, more=a.plus, teacher=teacher)
+    if a.professeur:
+        archive(a.travail, a.sortie)
