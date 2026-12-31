@@ -304,6 +304,9 @@ modèle (visage et mains), seuil 0,58.
   `models/gros_plan/mvit_gros_plan.pt` existent. Pour revenir en arrière, renommer `models/gpu3`.
 - Mêmes réponses que la mesure (écart < 0,000001 sur une vidéo), mais 2,3 fois plus lent : 71 s au lieu de 31 s pour
   12 s de vidéo à 3 personnes (4 cœurs). `choisir_recette.py --relire outputs/recette/avis.json` cherche quels gros plans éviter.
+- Lecture perdue sur le réglage : les 14 moments sont une seule personne, dans une seule vidéo ; l'image large seule en
+  trouvait 14. La perte vient donc des avis en gros plan, qui ne servent qu'au téléphone mais font baisser le reste.
+  Piste mesurée par `--relire` : laisser le dernier mot à l'image large quand elle est sûre d'une lecture (0,5 ou plus).
 - Le journal d'alertes (6 s) a été réglé et mesuré avec l'ancien modèle : à remesurer.
 
 ## Limites

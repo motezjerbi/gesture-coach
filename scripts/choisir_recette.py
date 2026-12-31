@@ -154,7 +154,37 @@ def gates(path, recipe="nouveau, tel. deux gros plans", seuil=A.TOGETHER_PHONE):
     ref = out["reglage", 0]
     pick = max(g for g in GATES if out["reglage", g][0] >= ref[0] - 0.01 and out["reglage", g][1] <= ref[1] + 0.001)
     print(f"\nCHOISI SUR LE REGLAGE : {pick:.2f}")
+    reading(V, recipe, seuil, pick)
     return pick
+
+
+def reading(V, recipe, seuil, gate):
+    """Lecture : ou part-elle quand les gros plans parlent de telephone ? Et si l'image large, sure d'une lecture
+    (0,5 ou plus), gardait le dernier mot ? Reglage : une seule personne lit, donc a confirmer sur d'autres videos."""
+    for p, vs in V.items():
+        if not any("lire" in t for real, _ in vs for t in real.values()):
+            continue
+        seen = np.concatenate([x[np.array(real[k]) == "lire"] for real, raw in vs for k, x in raw.items()])
+        P, L = split(seen), C.index("lire")
+        phone = lambda q: 100 * np.mean(A.merge_phone(q, C)[0][:, -1]) if len(q) else 0
+        print(f"\nLECTURE, {p.upper()}, {len(seen)} moments : image large, lecture {100 * P['Nc'][:, L].mean():.0f} %, telephone "
+              f"{phone(P['Nc']):.0f} % ; gros plans, telephone {phone(P['Ng']):.0f} % (nouveau) et {phone(P['G']):.0f} % (deuxieme)")
+        for name, protect in (("gros plans seuls juges", 9), ("lecture protegee", 0.5)):
+            R, said = [], {}
+            for real, raw in vs:
+                rows = []
+                for k, x in raw.items():
+                    P = split(x)
+                    use = (A.merge_phone(P["Nc"], C)[0][:, -1] >= gate) & (P["Nc"][:, L] < protect)
+                    d = [r[0] for r in A.name_rows(A.smooth(np.where(use[:, None], mix(P, recipe), P["Nc"])), C, phone=seuil)]
+                    rows.append((real[k], d))
+                    for t, y in zip(real[k], d):
+                        if t == "lire":
+                            said[y] = said.get(y, 0) + 1
+                R.append(M.counts(rows))
+            c, (fa, tel) = M.totals(R), video_rates(R)
+            print(f"  {name:24s} lecture trouvee {c['lire']}/{c['lire_n']}, prise a tort {c['fl']}/{c['fl_n']} | telephone trouve "
+                  f"{100 * tel:.1f} %, pris a tort {100 * fa:.1f} % | lecteurs annonces : {said}")
 
 
 def main(entree, work, out, limit=None):
