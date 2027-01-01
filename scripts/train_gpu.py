@@ -13,6 +13,10 @@ avec le premier (--premier : dossier ou chercher son mvit_actions.pt). Ecrit mvi
 Avec --professeur (et --plus) : memes extraits, mais V-JEPA 2 ViT-L (Meta, licence MIT, 300 millions de parametres,
 deja entraine a reconnaitre des gestes avec des objets). Trop lent pour un PC : il ne sert qu'a instruire un petit
 modele ensuite. Ecrit professeur.pt, et extraits.tar pour ne pas tout preparer une deuxieme fois.
+
+Avec --eleve : le petit modele (--premier : dossier ou chercher celui de depart) apprend a donner les memes reponses que
+le professeur, sur les memes images melangees au hasard, et sur des passants en plus que personne n'a annotes.
+Ecrit mvit_actions.pt, comme un entrainement normal.
 """
 import argparse, collections, json, os, pathlib, shutil, subprocess, sys, tarfile, time, zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -308,10 +312,10 @@ def to_net(x, dev):
 
 
 # ---------------- entrainement ----------------
-def build():
+def build(path=0.3, drop=0.5):
     from torchvision.models.video import MViT_V2_S_Weights as W, mvit_v2_s
-    net = mvit_v2_s(weights=W.DEFAULT, progress=False, stochastic_depth_prob=0.3)
-    net.head = torch.nn.Sequential(torch.nn.Dropout(0.5), torch.nn.Linear(768, len(CLASSES)))
+    net = mvit_v2_s(weights=W.DEFAULT, progress=False, stochastic_depth_prob=path)
+    net.head = torch.nn.Sequential(torch.nn.Dropout(drop), torch.nn.Linear(768, len(CLASSES)))
     return net
 
 
@@ -432,8 +436,14 @@ def mix(x, y, rng):
     return lam * x + (1 - lam) * x[idx], y[idx], lam
 
 
+def blend(x, rng):
+    """Melange d'images pour l'eleve : le professeur donne son avis sur le melange lui-meme."""
+    lam = float(rng.random()) if rng.random() < 0.7 else 1.0
+    return lam * x + (1 - lam) * x[torch.randperm(len(x), device=x.device)]
+
+
 def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False, keep_every=1,
-          close=False, first=None, more=False, teacher=None):
+          close=False, first=None, more=False, teacher=None, tutor=None, start=None):
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     workers = min(4, os.cpu_count() or 1) if dev == "cuda" else 0
     rows, root, t0 = json.loads((work / "index.json").read_text()), work / "clips", time.time()
@@ -448,7 +458,15 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
     if close:
         say("gros plan ; premier modele :", first or "INTROUVABLE")
 
-    net = (teacher or build()).to(dev)
+    net = (teacher or build(0.1, 0.1) if tutor else teacher or build()).to(dev)
+    if tutor:
+        say("instruit par le professeur ; modele de depart :", start or "MViT d'origine")
+        if start:
+            z = torch.load(start, map_location="cpu", weights_only=True)
+            assert list(z["classes"]) == CLASSES
+            net.load_state_dict(z["etat"])
+        tutor = tutor.to(dev).eval().requires_grad_(False)
+        tpar = torch.nn.DataParallel(tutor) if dev == "cuda" and torch.cuda.device_count() > 1 else tutor
     dest = out / ("professeur.pt" if teacher else "mvit_actions.pt")
     par = torch.nn.DataParallel(net) if dev == "cuda" and torch.cuda.device_count() > 1 else net
     # reference : derniere couche seule, sur les memes extraits (la methode precedente)
@@ -470,8 +488,10 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
                              dict(params=[p for p in slow if p.ndim <= 1], lr=lr / 5, weight_decay=0),
                              dict(params=net.head.parameters(), lr=lr * 3, weight_decay=0.01)])
     steps = epochs * (per_epoch // batch)
+    # eleve : duree mal connue, le pas d'apprentissage finit donc toujours bas, meme si le temps manque
+    gone = lambda i: max(i / steps, (time.time() - t0) / 3600 / hours if tutor else 0)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: float(min((i + 1) / (0.08 * steps + 1),
-                                                                0.5 * (1 + np.cos(np.pi * min(i / steps, 1))) + 0.01)))
+                                                                0.5 * (1 + np.cos(np.pi * min(gone(i), 1))) + 0.01)))
     scaler = torch.amp.GradScaler(dev, enabled=dev == "cuda")
     # moyenne glissante des poids : plus stable que les derniers poids
     avg = torch.optim.swa_utils.AveragedModel(net, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(
@@ -492,10 +512,16 @@ def train(work, out, epochs, batch, per_epoch, hours, lr=1.5e-4, reference=False
         for x, y in dl:
             opt.zero_grad(set_to_none=True)
             x, y = to_net(x, dev), y.to(dev)
-            x, y2, lam = mix(x, y, rng)
+            if tutor:
+                x = blend(x, rng)
+                with torch.no_grad(), torch.autocast(dev, dtype=torch.float16, enabled=dev == "cuda"):
+                    q = tpar(x)
+                q = q.float().softmax(1)
+            else:
+                x, y2, lam = mix(x, y, rng)
             with torch.autocast(dev, dtype=torch.float16, enabled=dev == "cuda"):
                 z = par(x)
-                loss = sum(a * torch.nn.functional.cross_entropy(z, t, label_smoothing=0.1)
+                loss = torch.nn.functional.kl_div(z.float().log_softmax(1), q, reduction="batchmean") if tutor else sum(a * torch.nn.functional.cross_entropy(z, t, label_smoothing=0.1)
                            for a, t in ((lam, y), (1 - lam, y2)))
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
@@ -582,6 +608,40 @@ def archive(work, out, limit=15e9):
         t.add(work / "clips", "clips")
 
 
+def unpack(source, work):
+    """Reprend les extraits prepares par le calcul du professeur ; False s'ils n'ont pas ete gardes."""
+    tar = next(iter(sorted(source.rglob("extraits.tar"))), None)
+    if tar is None:
+        return False
+    with tarfile.open(tar) as t:
+        t.extractall(work, filter="data")
+    return True
+
+
+def prepare_unlabelled(work, scenes, minutes):
+    """Passants en plus, des cameras d'apprentissage seulement : le professeur dira ce qu'ils font."""
+    t0, rows = time.time(), json.loads((work / "index.json").read_text())
+    d = work / "meva/sans_etiquette"
+    TC.prepare(d, collections.Counter(), scenes, keep=lambda v: part(v) == "appr", repo=work / "meva/repo", seed=77, times=8)
+    S = json.loads((d / "scenes.json").read_text())
+    assert all(part(j["video"]) == "appr" for j in S)
+    det, n = A.ActionModel(head=None), 0
+    with ThreadPoolExecutor(8) as ex:
+        for a in range(0, len(S), 16):
+            if (time.time() - t0) / 60 > minutes:
+                break
+            for k, fr in zip(range(a, a + 16), ex.map(TC.frames, S[a:a + 16])):
+                bx = [] if fr is None else TC.find_bystanders(fr, S[k]["exclure"], det, np.random.default_rng(k))
+                for i, b in enumerate(bx):
+                    name = f"u{k:05d}_{i}.npz"
+                    store(work / "clips" / name, fr, b, 768)
+                    rows.append(dict(f=name, label=A.OTHER, cam=S[k]["cam"], slot=S[k]["video"][:16], start=S[k]["start"],
+                                     kind="sans_etiquette", part="appr"))
+                    n += 1
+    (work / "index.json").write_text(json.dumps(rows))
+    print(f"{n} passants en plus, {(time.time() - t0) / 60:.0f} min", flush=True)
+
+
 def features(net, root, rows, dev, batch, workers):
     net.eval()
     out = []
@@ -608,9 +668,12 @@ if __name__ == "__main__":
     ap.add_argument("--gros-plan", action="store_true", help="deuxieme modele : visage et mains seulement")
     ap.add_argument("--plus", action="store_true", help="bien plus de videos de pres, et trois cadrages")
     ap.add_argument("--premier", type=pathlib.Path, help="dossier ou chercher mvit_actions.pt, le premier modele")
+    ap.add_argument("--eleve", type=pathlib.Path, help="dossier du professeur (professeur.pt, extraits.tar) : instruit le petit modele")
+    ap.add_argument("--passants", type=int, default=6000, help="avec --eleve : scenes a chercher pour des passants en plus")
+    ap.add_argument("--minutes", type=float, default=75, help="avec --eleve : temps maximal pour ces passants")
     ap.add_argument("--professeur", action="store_true", help="avec --plus : gros modele, qui en instruira un petit")
     a = ap.parse_args()
-    teacher = Teacher() if a.professeur else None          # d'abord : s'il ne se telecharge pas, autant le savoir tout de suite
+    teacher, tutor, t0 = Teacher() if a.professeur else None, None, time.time()          # d'abord : s'il ne se telecharge pas, autant le savoir tout de suite
     if a.exiger_gpu:
         try:
             torch.ones(8, device="cuda").sum().item()
@@ -618,11 +681,26 @@ if __name__ == "__main__":
             sys.exit(f"ARRET : carte graphique absente ou incompatible ({e}). Choisissez GPU T4 x2.")
         print("carte graphique :", [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())], flush=True)
     a.travail.mkdir(parents=True, exist_ok=True), a.sortie.mkdir(parents=True, exist_ok=True)
+    if a.eleve:
+        z = torch.load(next(iter(sorted(a.eleve.rglob("professeur.pt")))), map_location="cpu", weights_only=True)
+        assert list(z["classes"]) == CLASSES
+        tutor = Teacher()
+        tutor.load_state_dict(z["etat"])
+        if not (a.travail / "index.json").exists() and unpack(a.eleve, a.travail):
+            print(f"extraits repris, {(time.time() - t0) / 60:.0f} min", flush=True)
+    more = a.plus or bool(a.eleve)
     if not (a.travail / "index.json").exists():
-        prepare(a.travail, LIGHT if a.allege else PLAN, a.sauvegarde, 384 if a.allege else 768 if a.gros_plan or a.plus else 2 * SIDE, a.plus)
+        prepare(a.travail, LIGHT if a.allege else PLAN, a.sauvegarde, 384 if a.allege else 768 if a.gros_plan or more else 2 * SIDE, more)
+    if a.eleve and a.passants:
+        try:
+            prepare_unlabelled(a.travail, a.passants, a.minutes)
+        except Exception as e:                             # utile, mais pas indispensable
+            print("passants en plus abandonnes :", repr(e), flush=True)
+    start = next((f for f in sorted(a.premier.rglob("mvit_actions.pt")) if "actions-3" in str(f)), None) if a.eleve and a.premier else None
     if a.preparer:
         sys.exit(print("Extraits prets : il reste l'entrainement, avec une carte graphique."))
     train(a.travail, a.sortie, a.passages, a.lot, a.par_passage, a.heures, keep_every=a.garder_tous_les,
-          close=a.gros_plan, first=next(iter(sorted(a.premier.rglob("mvit_actions.pt"))), None) if a.premier else None, more=a.plus, teacher=teacher)
+          close=a.gros_plan, first=next(iter(sorted(a.premier.rglob("mvit_actions.pt"))), None) if a.premier else None, more=more, teacher=teacher,
+          tutor=tutor, start=start, **(dict(lr=3e-4) if tutor else {}))
     if a.professeur:
         archive(a.travail, a.sortie)

@@ -1,14 +1,13 @@
 """Lance les calculs sur une carte graphique gratuite de Kaggle, depuis votre terminal.
 
-    python scripts/kaggle_gpu.py envoyer professeur      # demarre (PC eteint possible)
-    python scripts/kaggle_gpu.py etat professeur         # ou en est-il ?
-    python scripts/kaggle_gpu.py annuler professeur      # retire l'envoi tant qu'il attend dans la file de Kaggle
-    python scripts/kaggle_gpu.py recuperer professeur    # a la fin : affiche les resultats
+    python scripts/kaggle_gpu.py envoyer eleve      # demarre (PC eteint possible)
+    python scripts/kaggle_gpu.py etat eleve         # ou en est-il ?
+    python scripts/kaggle_gpu.py annuler eleve      # retire l'envoi tant qu'il attend dans la file de Kaggle
+    python scripts/kaggle_gpu.py recuperer eleve    # a la fin : affiche les resultats
 
-professeur : entraine un gros modele et le compare a l'application, sans rien changer au PC (ses fichiers, tres
-lourds, restent sur Kaggle : seuls les resultats sont telecharges). Plus anciens : recette, qui choisit comment combiner les modeles deja entraines (carnets actions-2, gros-plan et actions-3, relus sur
-Kaggle : ne pas les supprimer). Plus anciens : modele3 (entrainement avec bien plus de videos de pres), gros-plan
-(deuxieme modele, visage et mains) et mesure (les deux premiers reunis).
+eleve : le professeur instruit le petit modele, puis mesure contre l'application. Les autres, du plus recent au plus
+ancien : professeur (gros modele, trop lourd pour le PC : seuls ses resultats sont telecharges), recette (combinaisons des
+modeles deja entraines), modele3, gros-plan, mesure. Ils se relisent entre eux sur Kaggle : ne supprimer aucun carnet.
 Il faut la cle ~/.kaggle/kaggle.json et un compte Kaggle au numero de telephone verifie.
 Le carnet cree est prive. Il utilise le quota gratuit de carte graphique (30 h par semaine).
 """
@@ -17,6 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIRST = "gesture-coach-actions-2"      # carnet du modele actuel
 CLOSE = "gesture-coach-gros-plan"      # un carnet par travail : les precedents restent intacts
 THIRD = "gesture-coach-actions-3"
+TEACHER = "gesture-coach-professeur"
 REPO = "https://github.com/motezjerbi/gesture-coach.git"
 BRANCH = "claude/project-thread-yedx3c"
 RUN = f'''import subprocess
@@ -34,8 +34,14 @@ MEASURE = '''run("python", "-u", "/tmp/gesture-coach/scripts/mesurer_videos.py",
 '''
 # {travail: (carnet, carnets relus, programme, dossier des resultats, fichiers a afficher)}
 JOBS = {
+    # la mesure peut echouer sans perdre l'entrainement
+    "eleve": ("gesture-coach-actions-4", [CLOSE, THIRD, TEACHER],
+              RUN + 'run("pip", "install", "-q", "transformers>=4.53")\n'
+              + TRAIN % '"--eleve", "/kaggle/input", "--premier", "/kaggle/input", "--passages", "24", "--par-passage", "10000", "--heures", "6.5"'
+              + MEASURE.replace("mesurer_videos", "choisir_recette") % ', "--eleve", "/kaggle/working", check=False',
+              ROOT / "models/gpu4", ("resultats.txt", "recette.txt")),
     # sans « check=False » : si l'entrainement echoue, la comparaison n'a pas de sens
-    "professeur": ("gesture-coach-professeur", [CLOSE, THIRD],
+    "professeur": (TEACHER, [CLOSE, THIRD],
                    RUN + 'run("pip", "install", "-q", "transformers>=4.53")\n'
                    + TRAIN % '"--plus", "--professeur", "--passages", "8", "--par-passage", "8000", "--heures", "5"'
                    + MEASURE.replace("mesurer_videos", "choisir_recette") % ', "--professeur", "/kaggle/working/predictions.npz"',

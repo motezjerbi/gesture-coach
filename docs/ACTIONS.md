@@ -313,7 +313,7 @@ modèle (visage et mains), seuil 0,58.
   test aucun gain en lecture (72 → 71 sur 91) et moins de téléphones trouvés (64,0 → 60,8 %).
 - Le journal d'alertes (6 s) a été réglé et mesuré avec l'ancien modèle : à remesurer.
 
-### Un gros modèle « professeur » pour le téléphone (préparé le 31/12/2026, pas encore mesuré)
+### Un gros modèle « professeur » pour le téléphone (mesuré le 01/01/2027)
 V-JEPA 2 ViT-L (Meta, licence MIT, 300 millions de paramètres), dans sa version déjà entraînée sur les gestes avec objets de
 Something-Something v2 : https://huggingface.co/docs/transformers/model_doc/vjepa2. Trop lent pour un PC sans carte graphique : il
 servirait à instruire un petit modèle, de même taille que l'actuel. `train_gpu.py --plus --professeur` l'entraîne (8 dernières
@@ -321,8 +321,27 @@ couches sur 24) sur les mêmes extraits, puis `choisir_recette.py --professeur` 
 ```
 python scripts/kaggle_gpu.py envoyer professeur      # puis etat professeur, et recuperer professeur
 ```
-Règle fixée avant la mesure : on continue s'il gagne au moins 5 points de note (téléphone) sur les extraits de réglage. Le
-petit modèle n'en gardera sans doute qu'une partie.
+Règle fixée avant la mesure : on continue s'il gagne au moins 5 points de note (téléphone) sur les extraits de réglage.
+
+Résultats, sur les mêmes extraits. Note : téléphones trouvés, en moyenne à 4-10 % de fausses alertes.
+
+| | Application | Professeur, buste |
+|---|---|---|
+| Téléphone, note, réglage | 49,8 | 69,3 |
+| Téléphone, note, test | 65,2 | 75,6 |
+| De près, bonne réponse, test | 82 % | 87 % |
+| Lecture trouvée / juste, caméras de test | 81 % / 94 % | 62 % / 96 % |
+
+Il voit nettement mieux le téléphone et les vidéos de près. Il annonce moins souvent la lecture, au même seuil de 0,5.
+
+### Le professeur instruit le petit modèle (préparé le 01/01/2027, pas encore mesuré)
+`train_gpu.py --eleve` : le petit modèle part du troisième et apprend à donner les réponses du professeur sur les mêmes images,
+mélangées deux à deux au hasard, et sur des passants des caméras d'apprentissage que personne n'a annotés. Le même calcul
+compare ensuite l'élève, seul ou avec plusieurs cadrages, à l'application, sur les 71 vidéos entières. Le choix se fait
+sur le réglage ; à moins de 2 points de la meilleure note, la façon la plus rapide est gardée.
+```
+python scripts/kaggle_gpu.py envoyer eleve      # puis etat eleve, et recuperer eleve
+```
 
 ## Limites
 - **Pas prêt pour une vraie surveillance** : sur vidéo complète, environ un téléphone sur deux est encore manqué.

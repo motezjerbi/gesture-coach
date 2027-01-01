@@ -427,3 +427,20 @@ def test_professeur_memes_entrees_et_couches_figees():
     y.sum().backward()
     assert all(p.grad is None for m in net.layers[:2] for p in m.parameters())
     assert all(p.grad is not None for p in net.layers[2].parameters()) and net.head[1].weight.grad is not None
+
+
+def test_eleve_contre_application():
+    from scripts import choisir_recette as R, kaggle_gpu as K
+    old = R.VIEWS, R.RECIPES, R.NOW, R.BASE, R.GATE
+    try:
+        R.student()
+        P = {k: np.random.default_rng(3).dirichlet(np.ones(R.N), 4) for k in R.VIEWS}
+        P["Nc"][0] = np.eye(R.N)[R.C.index("lire")]
+        q = R.mix(P, "application")
+        assert np.array_equal(q[0], P["Nc"][0])                                     # telephone exclu : image large seule
+        assert np.allclose(q[1:], A.add_phone(P["Nc"], [P["Ng"], P["G"]], R.C)[1:])
+        assert R.cost("eleve, buste") == 1 and all(k in P for b, e in R.RECIPES.values() for k in (b, *e))
+    finally:
+        R.VIEWS, R.RECIPES, R.NOW, R.BASE, R.GATE = old
+    compile(K.JOBS["eleve"][2], "r", "exec")
+    assert len(K.metadata("x", "eleve")["kernel_sources"]) == 3

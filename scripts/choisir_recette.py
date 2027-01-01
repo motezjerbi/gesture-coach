@@ -32,13 +32,29 @@ RECIPES = {"actuel": ("A", ["A"]), "nouveau, image large": ("Nc", ["Nc"]), "nouv
 GRID = np.arange(0.10, 0.96, 0.01).round(2)
 TARGETS = np.arange(0.04, 0.101, 0.01)
 NOW = M.NOW
+BASE, GATE = "actuel", {}     # recette de l'application, et {recette: doute minimal de l'image large pour un gros plan}
+
+
+def student():
+    """Apres l'entrainement par le professeur : l'application d'aujourd'hui (trois calculs) contre l'eleve (S), seul."""
+    global VIEWS, RECIPES, NOW, BASE, GATE
+    VIEWS = {"Nc": ("N", "corps"), "Ng": ("N", "gros_plan"), "G": ("G", "gros_plan"),
+             "Sc": ("S", "corps"), "Sh": ("S", "haut"), "Sg": ("S", "gros_plan")}
+    BASE, NOW = "application", A.TOGETHER_PHONE
+    GATE = {BASE: A.TOGETHER_FROM}
+    RECIPES = {BASE: ("Nc", ["Ng", "G"]), "eleve, image large": ("Sc", ["Sc"]), "eleve, buste": ("Sh", ["Sh"]),
+               "eleve, tel. en gros plan": ("Sc", ["Sg"]), "eleve, tel. large et gros plan": ("Sc", ["Sc", "Sg"]),
+               "eleve, tel. large et buste": ("Sc", ["Sc", "Sh"]), "eleve, tel. buste et gros plan": ("Sh", ["Sh", "Sg"])}
 
 
 def mix(P, recipe):
     base, experts = RECIPES[recipe]
     if experts == [base]:
         return np.asarray(P[base])          # un seul avis : exactement ce que fait l'application
-    return A.add_phone(P[base], [P[e] for e in experts], C)
+    Q = A.add_phone(P[base], [P[e] for e in experts], C)
+    if recipe in GATE:
+        return np.where(A.merge_phone(P[base], C)[0][:, -1:] >= GATE[recipe], Q, P[base])
+    return Q
 
 
 def cost(recipe):
@@ -54,7 +70,7 @@ class All:
         self.models = models
 
     def detect(self, img):
-        return self.models["A"].detect(img)
+        return next(iter(self.models.values())).detect(img)
 
     def judge(self, frames, boxes):
         out = []
@@ -106,9 +122,16 @@ def load_clips(entree):
     return out
 
 
+def align(rows, T, part):
+    """{cadrage: probabilites} d'un autre entrainement (predictions.npz), remis dans l'ordre de rows, et lignes trouvees."""
+    at = {(r["f"], r["label"], r.get("start")): i for i, r in enumerate(json.loads(str(T["rows_reglage" if part == "reglage" else "rows"])))}
+    i, j = map(list, zip(*[(i, at[k]) for i, r in enumerate(rows) if (k := (r["f"], r["label"], r.get("start"))) in at]))
+    return i, {v: T[("reglage_" if part == "reglage" else "") + v][j] for v in ("corps", "haut", "gros_plan")}
+
+
 def decide(V, clips, say):
     rows, P = clips
-    now = np.mean([video_rates(video_counts(V, "actuel", [NOW])[NOW])[0], clip_rates(P["A"], rows, NOW)[0]])
+    now = np.mean([video_rates(video_counts(V, BASE, [NOW])[NOW])[0], clip_rates(mix(P, BASE), rows, NOW)[0]])
     say(f"\nREGLAGE : note de chaque recette (fausses alertes actuelles : {100 * now:.1f} %)")
     note, seuil = {}, {}
     for r in RECIPES:
@@ -197,12 +220,8 @@ def compare_teacher(path, entree, out):
         print(*a, file=log, flush=True)
     T, data = np.load(path), {}
     for part, (rows, P) in load_clips(entree).items():
-        rt = json.loads(str(T["rows_reglage" if part == "reglage" else "rows"]))
-        at = {(r["f"], r["label"], r.get("start")): i for i, r in enumerate(rt)}
-        both = [(i, at[k]) for i, r in enumerate(rows) if (k := (r["f"], r["label"], r.get("start"))) in at]
-        i, j = map(list, zip(*both))
-        pre = "reglage_" if part == "reglage" else ""
-        c, h, g = (T[pre + v][j] for v in ("corps", "haut", "gros_plan"))
+        i, t = align(rows, T, part)
+        c, h, g = t["corps"], t["haut"], t["gros_plan"]
         P = {k: v[i] for k, v in P.items()}
         see = A.merge_phone(P["Nc"], C)[0][:, -1] >= A.TOGETHER_FROM
         app = np.where(see[:, None], mix(P, "nouveau, tel. deux gros plans"), P["Nc"])
@@ -225,16 +244,24 @@ def compare_teacher(path, entree, out):
     say("VERDICT : " + ("il vaut la peine d'instruire un petit modele" if gain["reglage"] >= 5 else "gain trop faible, piste a abandonner"))
 
 
-def main(entree, work, out, limit=None):
+def main(entree, work, out, limit=None, new=None):
     log = open(out / "recette.txt", "w")
 
     def say(*a):
         print(*a, flush=True)
         print(*a, file=log, flush=True)
     find = lambda slug, name: next(p for p in sorted(entree.rglob(name)) if slug in str(p))
-    files = {"A": find("actions-2", "mvit_actions.pt"), "N": find("actions-3", "mvit_actions.pt"), "G": find("gros-plan", "mvit_gros_plan.pt")}
+    files = {} if new else {"A": find("actions-2", "mvit_actions.pt")}
+    files |= {"N": find("actions-3", "mvit_actions.pt"), "G": find("gros-plan", "mvit_gros_plan.pt")}
+    files |= {"S": new / "mvit_actions.pt"} if new else {}
     print(files, flush=True)
     clips = load_clips(entree)                    # d'abord : une erreur ici arrete tout de suite
+    if new:
+        T = np.load(new / "predictions.npz")
+        for part, (rows, P) in clips.items():
+            i, t = align(rows, T, part)
+            print(f"{part} : {len(i)} extraits communs sur {len(rows)}", flush=True)
+            clips[part] = [rows[k] for k in i], {k: v[i] for k, v in P.items()} | {"Sc": t["corps"], "Sh": t["haut"], "Sg": t["gros_plan"]}
     models = {k: A.ActionModel(tuned=f) for k, f in files.items()}
     assert all(list(m.head_camera[2]) == C for m in models.values())
     model, jobs = All(models), json.loads(gzip.decompress(M.JOBS.read_bytes()))[:limit]
@@ -254,14 +281,14 @@ def main(entree, work, out, limit=None):
     pick, seuil = decide(V["reglage"], clips["reglage"], say)
     for title, r, s in (("RECETTE CHOISIE", pick, seuil),):
         for p in V:
-            M.table({M.VERSIONS[0]: video_counts(V[p], "actuel", [NOW])[NOW], M.VERSIONS[1]: video_counts(V[p], r, [s])[s]},
-                    say, f"{title}, videos entieres, {p.upper()} : actuel -> nouveau")
+            M.table({M.VERSIONS[0]: video_counts(V[p], BASE, [NOW])[NOW], M.VERSIONS[1]: video_counts(V[p], r, [s])[s]},
+                    say, f"{title}, videos entieres, {p.upper()} : {BASE} -> nouveau")
     rows, P = clips["test"]
     y, near = np.array([x["label"] for x in rows]), np.array([x["kind"] == "pres_val" for x in rows])
     say("\nEXTRAITS DE TEST")
-    for name, Q, s in (("actuel", P["A"], NOW), (pick, mix(P, pick), seuil)):
+    for name, Q, s in ((BASE, mix(P, BASE), NOW), (pick, mix(P, pick), seuil)):
         res, fa, alert = G.rates(Q, rows, s)
-        say(f"  {name:34s} telephone {100 * res[A.PHONE][0]:.0f} % / juste {100 * res[A.PHONE][1]:.0f} % | lecture "
+        say(f"  {name:34s} note {100 * curve([clip_rates(Q, rows, x) for x in GRID]):.1f} | telephone {100 * res[A.PHONE][0]:.0f} % / juste {100 * res[A.PHONE][1]:.0f} % | lecture "
             f"{100 * res['lire'][0]:.0f} % / juste {100 * res['lire'][1]:.0f} % | fausses alertes {100 * alert:.0f} % | "
             f"de pres {100 * (Q[near].argmax(1) == [C.index(c) for c in y[near]]).mean():.1f} %")
     say("\nfini")
@@ -275,7 +302,10 @@ if __name__ == "__main__":
     ap.add_argument("--videos", type=int)
     ap.add_argument("--relire", type=pathlib.Path, help="avis.json deja calcule")
     ap.add_argument("--professeur", type=pathlib.Path, help="predictions.npz du professeur, a comparer a l'application")
+    ap.add_argument("--eleve", type=pathlib.Path, help="dossier du modele instruit par le professeur, compare a l'application")
     a = ap.parse_args()
+    if a.eleve:
+        student()
     if a.professeur:
         sys.exit(compare_teacher(a.professeur, a.entree, a.sortie))
     if a.relire:
@@ -283,4 +313,4 @@ if __name__ == "__main__":
     if not a.entree:
         ap.error("--entree ou --relire")
     a.travail.mkdir(parents=True, exist_ok=True), a.sortie.mkdir(parents=True, exist_ok=True)
-    main(a.entree, a.travail, a.sortie, a.videos)
+    main(a.entree, a.travail, a.sortie, a.videos, a.eleve)
