@@ -444,3 +444,17 @@ def test_eleve_contre_application():
         R.VIEWS, R.RECIPES, R.NOW, R.BASE, R.GATE = old
     compile(K.JOBS["eleve"][2], "r", "exec")
     assert len(K.metadata("x", "eleve")["kernel_sources"]) == 3
+
+
+def test_gros_modele_seulement_dans_le_doute():
+    from scripts import choisir_professeur as D, kaggle_gpu as K
+    rng, i = np.random.default_rng(5), D.C.index
+    P = {k: rng.dirichlet(np.ones(len(D.C)), 3) for k in D.VIEWS}
+    P["Nc"] = np.full((3, len(D.C)), 0.01)
+    P["Nc"][0, i("lire")], P["Nc"][1, i("ecran_telephone")], P["Nc"][2, [i("manger"), i("boire")]] = .93, .93, .47
+    q, see = D.duo(P, ["Th"], 0.05)
+    assert see.tolist() == [False, True, False] and np.array_equal(q[[0, 2]], P["Nc"][[0, 2]])
+    assert np.allclose(q[1], A.add_phone(P["Nc"], [P["Th"]], D.C)[1])
+    q, see = D.duo(P, ["Th"], 0.05, 0.6)                       # entre manger et boire : le gros modele aide
+    assert see.tolist() == [False, True, True] and np.allclose(q.sum(1)[1:], 1) and not np.allclose(q[2], P["Nc"][2])
+    compile(K.JOBS["duo"][2], "r", "exec")

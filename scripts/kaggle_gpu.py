@@ -1,12 +1,12 @@
 """Lance les calculs sur une carte graphique gratuite de Kaggle, depuis votre terminal.
 
-    python scripts/kaggle_gpu.py envoyer eleve      # demarre (PC eteint possible)
-    python scripts/kaggle_gpu.py etat eleve         # ou en est-il ?
-    python scripts/kaggle_gpu.py annuler eleve      # retire l'envoi tant qu'il attend dans la file de Kaggle
-    python scripts/kaggle_gpu.py recuperer eleve    # a la fin : affiche les resultats
+    python scripts/kaggle_gpu.py envoyer duo      # demarre (PC eteint possible)
+    python scripts/kaggle_gpu.py etat duo         # ou en est-il ?
+    python scripts/kaggle_gpu.py annuler duo      # retire l'envoi tant qu'il attend dans la file de Kaggle
+    python scripts/kaggle_gpu.py recuperer duo    # a la fin : affiche les resultats
 
-eleve : le professeur instruit le petit modele, puis mesure contre l'application. Les autres, du plus recent au plus
-ancien : professeur (gros modele, trop lourd pour le PC : seuls ses resultats sont telecharges), recette (combinaisons des
+duo : le petit modele regarde tout, et appelle le gros modele (professeur) quand il doute. Les autres, du plus recent
+au plus ancien : eleve (le professeur instruit le petit modele : pas de gain), professeur (gros modele, trop lourd pour le PC : seuls ses resultats sont telecharges), recette (combinaisons des
 modeles deja entraines), modele3, gros-plan, mesure. Ils se relisent entre eux sur Kaggle : ne supprimer aucun carnet.
 Il faut la cle ~/.kaggle/kaggle.json et un compte Kaggle au numero de telephone verifie.
 Le carnet cree est prive. Il utilise le quota gratuit de carte graphique (30 h par semaine).
@@ -34,6 +34,9 @@ MEASURE = '''run("python", "-u", "/tmp/gesture-coach/scripts/mesurer_videos.py",
 '''
 # {travail: (carnet, carnets relus, programme, dossier des resultats, fichiers a afficher)}
 JOBS = {
+    "duo": ("gesture-coach-duo", [CLOSE, THIRD, TEACHER],
+            RUN + 'run("pip", "install", "-q", "transformers>=4.53")\n'
+            + MEASURE.replace("mesurer_videos", "choisir_professeur") % "", ROOT / "outputs/duo", ("duo.txt",)),
     # la mesure peut echouer sans perdre l'entrainement
     "eleve": ("gesture-coach-actions-4", [CLOSE, THIRD, TEACHER],
               RUN + 'run("pip", "install", "-q", "transformers>=4.53")\n'

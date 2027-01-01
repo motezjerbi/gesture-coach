@@ -48,6 +48,8 @@ def student():
 
 
 def mix(P, recipe):
+    if callable(recipe):
+        return recipe(P)[0]
     base, experts = RECIPES[recipe]
     if experts == [base]:
         return np.asarray(P[base])          # un seul avis : exactement ce que fait l'application
@@ -244,6 +246,22 @@ def compare_teacher(path, entree, out):
     say("VERDICT : " + ("il vaut la peine d'instruire un petit modele" if gain["reglage"] >= 5 else "gain trop faible, piste a abandonner"))
 
 
+def watch(model, jobs, work, say):
+    """{partie: [(vrai, avis bruts)]} pour chaque video entiere."""
+    V, t0 = {"reglage": [], "test": []}, time.time()
+    with ThreadPoolExecutor(4) as ex:
+        paths = ex.map(lambda x: M.fetch(x[1], work / f"{x[0]}.mp4"), enumerate(jobs))
+        for i, (j, path) in enumerate(zip(jobs, paths)):
+            if path is None:
+                say("video illisible :", j["video"])
+                continue
+            r = A.analyse(path, model)
+            V[j["part"]].append((M.truth(j, r), r["brutes"]))
+            path.unlink()
+            print(f"video {i + 1}/{len(jobs)}, {len(r['pistes'])} personnes, {(time.time() - t0) / 60:.0f} min", flush=True)
+    return V
+
+
 def main(entree, work, out, limit=None, new=None):
     log = open(out / "recette.txt", "w")
 
@@ -265,17 +283,7 @@ def main(entree, work, out, limit=None, new=None):
     models = {k: A.ActionModel(tuned=f) for k, f in files.items()}
     assert all(list(m.head_camera[2]) == C for m in models.values())
     model, jobs = All(models), json.loads(gzip.decompress(M.JOBS.read_bytes()))[:limit]
-    V, t0 = {"reglage": [], "test": []}, time.time()
-    with ThreadPoolExecutor(4) as ex:
-        paths = ex.map(lambda x: M.fetch(x[1], work / f"{x[0]}.mp4"), enumerate(jobs))
-        for i, (j, path) in enumerate(zip(jobs, paths)):
-            if path is None:
-                say("video illisible :", j["video"])
-                continue
-            r = A.analyse(path, model)
-            V[j["part"]].append((M.truth(j, r), r["brutes"]))
-            path.unlink()
-            print(f"video {i + 1}/{len(jobs)}, {len(r['pistes'])} personnes, {(time.time() - t0) / 60:.0f} min", flush=True)
+    V = watch(model, jobs, work, say)
     (out / "avis.json").write_text(json.dumps({p: [dict(vrai=t, avis={k: x.round(3).tolist() for k, x in raw.items()})
                                                    for t, raw in v] for p, v in V.items()}))
     pick, seuil = decide(V["reglage"], clips["reglage"], say)

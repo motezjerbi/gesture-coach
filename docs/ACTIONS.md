@@ -334,13 +334,27 @@ Résultats, sur les mêmes extraits. Note : téléphones trouvés, en moyenne à
 
 Il voit nettement mieux le téléphone et les vidéos de près. Il annonce moins souvent la lecture, au même seuil de 0,5.
 
-### Le professeur instruit le petit modèle (préparé le 01/01/2027, pas encore mesuré)
+### Le professeur instruit le petit modèle (01/01/2027, non gardé)
 `train_gpu.py --eleve` : le petit modèle part du troisième et apprend à donner les réponses du professeur sur les mêmes images,
 mélangées deux à deux au hasard, et sur des passants des caméras d'apprentissage que personne n'a annotés. Le même calcul
 compare ensuite l'élève, seul ou avec plusieurs cadrages, à l'application, sur les 71 vidéos entières. Le choix se fait
 sur le réglage ; à moins de 2 points de la meilleure note, la façon la plus rapide est gardée.
 ```
 python scripts/kaggle_gpu.py envoyer eleve      # puis etat eleve, et recuperer eleve
+```
+Résultat : **l'élève ne fait pas mieux que l'application** (note sur le réglage 45,6 au mieux contre 50,8), donc il n'est pas activé.
+Seul, il est plus rapide, et de près il fait 83 à 84 %, comme le troisième modèle. Entraînement arrêté par le temps au passage 16
+sur 24 ; l'erreur ne baissait presque plus. Le petit modèle semble trop limité pour retenir ce que voit le professeur
+(même cadrage buste, téléphone trouvé à 5 % de fausses alertes sur les passants du test : 64 % contre 79 %).
+
+### Petit et gros modèle ensemble (préparé le 01/01/2027, pas encore mesuré)
+Le petit modèle regarde tout le monde, et le professeur n'est appelé que dans le doute. Vitesse sur 4 cœurs, par extrait : petit
+modèle 0,65 s, professeur 3,6 s, ou 2,2 s allégé (calculs sur 8 bits). L'application fait aujourd'hui environ 2,4 avis du petit
+modèle par extrait. Il faut donc moins de la moitié des extraits au professeur pour garder à peu près la même vitesse.
+`scripts/choisir_professeur.py` choisit sur le réglage quand l'appeler, puis mesure sur les 71 vidéos entières et les vidéos de
+près, et vérifie que la version allégée donne les mêmes réponses. Ses règles sont écrites en tête du fichier.
+```
+python scripts/kaggle_gpu.py envoyer duo      # puis etat duo, et recuperer duo
 ```
 
 ## Limites
